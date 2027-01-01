@@ -1,4 +1,4 @@
-INSTAGIB 0.1.6
+INSTAGIB 0.1.7
 Quake deathmatch with bots by Jason Brownlee
 https://github.com/Jason2Brownlee/InstaGib
 
@@ -53,4 +53,4 @@ through FrikaC's FrikBot for QW VWep (frikvwep.zip). InstaGib's version
 is new and uses no VWep code or models.
 FrikBot X by Ryan "FrikaC" Smith (fbxc.zip), adapted for InstaGib.
 The DM1-DM6 waypoints come from FBXc, with credits to Electro and FrikaC.
-Source and original FrikBot notices are included in src/.
+QuakeC source and original FrikBot notices are included in src/.

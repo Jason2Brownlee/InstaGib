@@ -1,4 +1,4 @@
-[![InstaGib — Quake deathmatch with bots by Jason Brownlee](images/InstaGib.png)](https://github.com/Jason2Brownlee/InstaGib/releases)
+[![InstaGib — Quake deathmatch with bots by Jason Brownlee](images/InstaGib-Social.jpg)](https://github.com/Jason2Brownlee/InstaGib/releases)
 
 # InstaGib
 
@@ -20,13 +20,18 @@ Copy [local.mk.example](local.mk.example) to `local.mk` to change paths, resolut
 
 ```sh
 make build       # Compile build/progs.dat
-make assets      # Rebuild the generated models and rail sounds (optional)
+make assets      # Rebuild models, sprites and weapon sounds (optional)
+make sounds      # Rebuild just the six weapon sounds
 make run         # Play in a 1280x720 window
 make play        # Play fullscreen at 1920x1080
 make snapshot    # Zip the complete source project
-make release     # Zip the playable mod with source
+make release     # Zip the playable mod with QuakeC source
 make clean       # Remove build/ and dist/
 ```
+
+The mod targets deathmatch. Stock monsters and pickups are discarded when a map loads. The six DM waypoint sets are compiled into the game.
+
+The finished assets in `progs/` and `sound/instagib/` are ready to use. Only `make assets` needs the original player model from `$(QUAKE_DIR)/id1/pak0.pak`. The three recordings in `assets/audio/` feed `src/sound.c`. Each produces a short bot shot and a player shot with a recharge. The project snapshot includes these recordings and the C generators. The playable release includes the finished assets and QuakeC.
 
 To release, set `VERSION` in [Makefile](Makefile), run `make release`, then commit and push. [Create a GitHub release](https://github.com/Jason2Brownlee/InstaGib/releases/new) tagged `v<VERSION>` and attach `dist/instagib-<VERSION>.zip`.
 

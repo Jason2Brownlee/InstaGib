@@ -1,9 +1,17 @@
-VERSION = 0.1.6
+VERSION = 0.1.7
 
 include local.mk.example
 -include local.mk
 
-.PHONY: build install run play assets release dist snapshot clean
+.PHONY: build install run play assets sounds release dist snapshot clean
+
+# Only package files used by the mod. Ignore old files in an overlaid checkout.
+MODELS = progs/beam.mdl progs/v_rail.mdl progs/w_rail.mdl progs/igflash.spr progs/igmark.spr
+SOUNDS = $(addprefix sound/instagib/,blast1.wav blast2.wav blast3.wav rail1.wav rail2.wav rail3.wav \
+    getgibs.wav rain.wav hardway.wav capital.wav oneshot.wav lineup.wav welcome.wav crowd.wav \
+    ready.wav count.wav multi.wav ultra.wav rampage.wav domination.wav unstoppable.wav \
+    godlike.wav carnage.wav ludicrous.wav holycrap.wav dude.wav)
+QC_FILES = $(shell awk '$$1 ~ /[.]qc$$/ {print $$1}' src/progs.src)
 
 # Q302 covers unused variables in the original QuakeC sources.
 build:
@@ -18,8 +26,8 @@ install: build
 	test -d "$(QUAKE_DIR)/id1"
 	mkdir -p "$(GAME)/sound/instagib" "$(GAME)/progs"
 	cp build/progs.dat "$(GAME)/"
-	cp progs/beam.mdl progs/v_rail.mdl progs/w_rail.mdl progs/igflash.spr progs/igmark.spr "$(GAME)/progs/"
-	cp sound/instagib/*.wav "$(GAME)/sound/instagib/"
+	cp $(MODELS) "$(GAME)/progs/"
+	cp $(SOUNDS) "$(GAME)/sound/instagib/"
 	sed -e 's/^skill .*/skill $(SKILL)/' -e 's/^scratch1 .*/scratch1 $(BOTS)/' \
 	    -e 's/^fraglimit .*/fraglimit $(FRAGLIMIT)/' -e 's/^timelimit .*/timelimit $(TIMELIMIT)/' \
 	    -e 's/^host_maxfps .*/host_maxfps $(FPS)/' -e 's/^map .*/map $(MAP)/' \
@@ -57,24 +65,25 @@ endif
 	cp .tools/fteqcc-20251105/fteqcc.bin $@
 
 # Optional. Rebuild the generated models, sprites and rail sounds.
-assets:
-	mkdir -p build
+assets: sounds
+	mkdir -p progs
 	cc -std=c99 src/rail.c -lm -o build/ig-rail && build/ig-rail
 	cc -std=c99 src/launcher.c -lm -o build/ig-gun && build/ig-gun
 	cc -std=c99 src/vwep.c -lm -o build/ig-vwep && build/ig-vwep "$(QUAKE_DIR)/id1/pak0.pak"
+
+sounds:
+	mkdir -p build sound/instagib
 	cc -std=c99 src/sound.c -lm -o build/ig-sound && build/ig-sound
 
 # Both ZIPs have a single top-level folder, independent of the checkout name.
 .PHONY: stage
 stage:
 	rm -rf build/instagib
-	mkdir -p build/instagib/src/frikbot build/instagib/src/waypoints build/instagib/src/audio build/instagib/sound/instagib build/instagib/progs dist
-	cp src/*.qc src/*.c src/progs.src build/instagib/src/
-	cp src/audio/*.wav build/instagib/src/audio/
-	cp src/frikbot/*.qc build/instagib/src/frikbot/
-	cp src/waypoints/*.qc build/instagib/src/waypoints/
-	cp sound/instagib/*.wav build/instagib/sound/instagib/
-	cp progs/beam.mdl progs/v_rail.mdl progs/w_rail.mdl progs/igflash.spr progs/igmark.spr build/instagib/progs/
+	mkdir -p build/instagib/src/frikbot build/instagib/src/waypoints build/instagib/sound/instagib build/instagib/progs dist
+	cp src/progs.src build/instagib/src/
+	set -e; for f in $(QC_FILES); do cp "src/$$f" "build/instagib/src/$$f"; done
+	cp $(SOUNDS) build/instagib/sound/instagib/
+	cp $(MODELS) build/instagib/progs/
 	cp autoexec.cfg build/instagib/
 	sed '1s/.*/INSTAGIB $(VERSION)/' readme.txt > build/instagib/readme.txt
 
@@ -82,13 +91,15 @@ COMMON = instagib/src instagib/progs instagib/sound instagib/autoexec.cfg instag
 dist: release
 release: build stage
 	cp build/progs.dat build/instagib/
-	cd build && zip -qr - $(COMMON) instagib/progs.dat > ../dist/instagib-$(VERSION).zip
+	cd build && zip -qr - $(COMMON) instagib/progs.dat -x 'instagib/src/*.c' > ../dist/instagib-$(VERSION).zip
 
 snapshot: stage
-	mkdir -p build/instagib/images
-	cp images/*.png images/*.jpg build/instagib/images/
+	mkdir -p build/instagib/images build/instagib/assets/audio
+	cp images/InstaGib-Social.jpg build/instagib/images/
+	cp $(addprefix assets/audio/,blast1.wav blast2.wav blast3.wav) build/instagib/assets/audio/
+	cp src/rail.c src/launcher.c src/sound.c src/vwep.c build/instagib/src/
 	cp Makefile local.mk.example .gitignore README.md build/instagib/
-	cd build && zip -qr - $(COMMON) instagib/images instagib/Makefile instagib/local.mk.example \
+	cd build && zip -qr - $(COMMON) instagib/assets instagib/images instagib/Makefile instagib/local.mk.example \
 	    instagib/.gitignore instagib/README.md > ../dist/instagib-project-$(VERSION).zip
 
 clean:

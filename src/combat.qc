@@ -1,9 +1,5 @@
-
-void() T_MissileTouch;
-void() info_player_start;
 void(entity targ, entity attacker) ClientObituary;
 
-void() monster_death_use;
 
 //============================================================================
 
@@ -72,19 +68,18 @@ void(entity targ, entity attacker) Killed =
 
 	self.enemy = attacker;
 
-// bump the monster counter
-	if (self.flags & FL_MONSTER)
-	{
-		killed_monsters = killed_monsters + 1;
-		WriteByte (MSG_ALL, SVC_KILLEDMONSTER);
-	}
-
 	ClientObituary(self, attacker);
 	
 	self.takedamage = DAMAGE_NO;
 	self.touch = SUB_Null;
 
-	monster_death_use();
+	// Preserve death targets and movement flags from Quake's death handler.
+	self.flags = self.flags - (self.flags & (FL_FLY | FL_SWIM));
+	if (self.target)
+	{
+		activator = self.enemy;
+		SUB_UseTargets ();
+	}
 	self.th_die ();
 	
 	self = oself;
@@ -95,7 +90,7 @@ void(entity targ, entity attacker) Killed =
 ============
 T_Damage
 
-The damage is coming from inflictor, but get mad at attacker
+Credit damage from the inflictor to the attacker.
 This should be the only function that ever reduces health.
 ============
 */
@@ -112,10 +107,6 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage=
 // used by buttons and triggers to set activator for target firing
 	damage_attacker = attacker;
 
-// check for quad damage powerup on the attacker
-	if (attacker.super_damage_finished > time)
-		damage = damage * 4;
-
 // save damage based on the target's armor level
 
 	save = ceil(targ.armortype*damage);
@@ -131,7 +122,6 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage=
 
 // add to the damage total for clients, which will be sent as a single
 // message at the end of the frame
-// FIXME: remove after combining shotgun blasts?
 	if (targ.flags & FL_CLIENT)
 	{
 		targ.dmg_take = targ.dmg_take + take;
@@ -147,18 +137,9 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage=
 		targ.velocity = targ.velocity + dir*damage*8;
 	}
 
-// check for godmode or invincibility
+// check for godmode
 	if (targ.flags & FL_GODMODE)
 		return;
-	if (targ.invincible_finished >= time)
-	{
-		if (self.invincible_sound < time)
-		{
-			sound (targ, CHAN_ITEM, "items/protect3.wav", 1, ATTN_NORM);
-			self.invincible_sound = time + 2;
-		}
-		return;
-	}
 
 // team play damage avoidance
 	if ( (teamplay == 1) && (targ.team > 0)&&(targ.team == attacker.team) )
@@ -177,26 +158,10 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage=
 	oldself = self;
 	self = targ;
 
-	if ( (self.flags & FL_MONSTER) && attacker != world)
-	{
-	// get mad unless of the same class (except for soldiers)
-		if (self != attacker && attacker != self.enemy)
-		{
-			if ( (self.classname != attacker.classname) 
-			|| (self.classname == "monster_army" ) )
-			{
-				if (self.enemy.classname == "player")
-					self.oldenemy = self.enemy;
-				self.enemy = attacker;
-				FoundTarget ();
-			}
-		}
-	}
-
 	if (self.th_pain)
 	{
 		self.th_pain (attacker, take);
-	// nightmare mode monsters don't go into pain frames often
+	// Keep the existing skill 3 pain cooldown.
 		if (skill == 3)
 			self.pain_finished = time + 5;		
 	}
@@ -233,53 +198,10 @@ void(entity inflictor, entity attacker, float damage, entity ignore) T_RadiusDam
 				if (points > 0)
 				{
 					if (CanDamage (head, inflictor))
-					{	// shambler takes half damage from all explosions
-						if (head.classname == "monster_shambler")						
-							T_Damage (head, inflictor, attacker, points*0.5);
-						else
-							T_Damage (head, inflictor, attacker, points);
-					}
+						T_Damage (head, inflictor, attacker, points);
 				}
 			}
 		}
 		head = head.chain;
 	}
 };
-
-/*
-============
-T_BeamDamage
-============
-*/
-void(entity attacker, float damage) T_BeamDamage =
-{
-	local	float 	points;
-	local	entity	head;
-	
-	head = findradius(attacker.origin, damage+40);
-	
-	while (head)
-	{
-		if (head.takedamage)
-		{
-			points = 0.5*vlen (attacker.origin - head.origin);
-			if (points < 0)
-				points = 0;
-			points = damage - points;
-			if (head == attacker)
-				points = points * 0.5;
-			if (points > 0)
-			{
-				if (CanDamage (head, attacker))
-				{
-					if (head.classname == "monster_shambler")						
-						T_Damage (head, attacker, attacker, points*0.5);
-					else
-						T_Damage (head, attacker, attacker, points);
-				}
-			}
-		}
-		head = head.chain;
-	}
-};
-

@@ -1,5 +1,3 @@
-
-
 void() plat_center_touch;
 void() plat_outside_touch;
 void() plat_trigger_use;
@@ -215,6 +213,11 @@ local entity t;
 
 //============================================================================
 
+// Trains find their path corners by targetname. Leave the entities
+// in place without the monster AI touch callback.
+void() path_corner = {};
+void() movetarget_f = {};
+
 void() train_next;
 void() func_train_find;
 
@@ -361,4 +364,3 @@ void() misc_teleporttrain =
 	self.nextthink = self.ltime + 0.1;
 	self.think = func_train_find;
 };
-

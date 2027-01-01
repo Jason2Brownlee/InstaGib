@@ -2,7 +2,7 @@
 // cc -std=c99 src/sound.c -lm -o /tmp/ig-sound && /tmp/ig-sound
 // The finished WAVs are included so this isn't a build dependency.
 //
-// src/audio holds the blasts from 0.1.5. Each is slowed down to drop its
+// assets/audio holds the blasts from 0.1.5. Each is slowed down to drop its
 // pitch, then backed by a falling sub-bass thump. rail1-3 (people) carry on
 // into the recharge. blast1-3 (bots) stop at the tail of the shot.
 #include <math.h>
@@ -124,7 +124,7 @@ int main(void) {
     static double src[MAXN],out[MAXN];
     for (int take=1;take<=3;take++) {
         char path[64];
-        snprintf(path,sizeof path,"src/audio/blast%d.wav",take);
+        snprintf(path,sizeof path,"assets/audio/blast%d.wav",take);
         int n=load(path,src);
         memset(out,0,sizeof out);
         blast(src,n,out);
