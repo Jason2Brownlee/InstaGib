@@ -2,13 +2,69 @@
 
 float intermission_running, intermission_exittime;
 string nextmap;
-float ig_next_bot, ig_filling;
+float ig_next_bot, ig_filling, ig_intro_at;
+entity ig_host;
+float TE_BEAM = 13;
+float IG_CHAN_AWARD = 5;
+float IG_CHAN_INTRO = 6;
+.float ig_last_shot, ig_award_until;
+
+// scratch2 persists between rounds. Choose uniformly from the other
+// options, with no retry loop even if two levels get the same RNG seed.
+float(float count, float previous) IG_Choose =
+{
+    local float n;
+    if (previous < 1 || previous > count)
+        previous = 0;
+    n = count;
+    if (previous)
+        n = n - 1;
+    n = 1 + floor(random() * 0.99999 * n);
+    if (previous && n >= previous)
+        n = n + 1;
+    return n;
+};
+
+void(entity host) IG_Opening =
+{
+    local float pick;
+    local string clip;
+    pick = IG_Choose(10, cvar("scratch2"));
+    cvar_set("scratch2", ftos(pick));
+    if (pick == 1) clip = "instagib/getgibs.wav";
+    else if (pick == 2) clip = "instagib/rain.wav";
+    else if (pick == 3) clip = "instagib/hardway.wav";
+    else if (pick == 4) clip = "instagib/capital.wav";
+    else if (pick == 5) clip = "instagib/oneshot.wav";
+    else if (pick == 6) clip = "instagib/lineup.wav";
+    else if (pick == 7) clip = "instagib/welcome.wav";
+    else if (pick == 8) clip = "instagib/crowd.wav";
+    else if (pick == 9) clip = "instagib/ready.wav";
+    else clip = "instagib/count.wav";
+    // Keep the map introduction global and out of bot hearing logic.
+    frik_sound(host, IG_CHAN_INTRO, clip, 1, ATTN_NONE);
+};
 
 void() IG_Init =
 {
     ig_filling = TRUE;
     ig_next_bot = time + 0.65;
 
+    precache_model("progs/beam.mdl");
+    precache_model("progs/igflash.spr");
+    precache_sound("instagib/rail1.wav");
+    precache_sound("instagib/rail2.wav");
+    precache_sound("instagib/rail3.wav");
+    precache_sound("instagib/getgibs.wav");
+    precache_sound("instagib/rain.wav");
+    precache_sound("instagib/hardway.wav");
+    precache_sound("instagib/capital.wav");
+    precache_sound("instagib/oneshot.wav");
+    precache_sound("instagib/lineup.wav");
+    precache_sound("instagib/welcome.wav");
+    precache_sound("instagib/crowd.wav");
+    precache_sound("instagib/ready.wav");
+    precache_sound("instagib/count.wav");
     precache_sound("instagib/multi.wav");
     precache_sound("instagib/ultra.wav");
     precache_sound("instagib/rampage.wav");
@@ -42,11 +98,24 @@ void() IG_Frame =
 
     BotFrame();
 
+    // Keep the introduction centered on the first human, even if a
+    // bot has joined the front of the player list during sign-on.
+    if (!ig_intro_at && player_head && player_head.ishuman)
+    {
+        ig_host = player_head;
+        ig_intro_at = time + 0.35;
+    }
+    if (ig_intro_at > 0 && time >= ig_intro_at)
+    {
+        IG_Opening(ig_host);
+        ig_intro_at = -1;
+    }
+
     // Wait for a real player, then stagger connections. Leave manual
     // impulse changes alone once the initial roster has arrived.
-    if (!ig_filling || !player_head || time < ig_next_bot || gameover)
+    if (!ig_filling || !ig_host || time < ig_next_bot || gameover)
         return;
-    if (bot_count >= floor(cvar("temp1")) || ClientNextAvailable() < 0)
+    if (bot_count >= floor(cvar("scratch1")) || ClientNextAvailable() < 0)
     {
         ig_filling = FALSE;
         return;
@@ -86,14 +155,44 @@ entity() IG_SpawnPoint =
     return best;
 };
 
-// The engine displays the fixed bolt for 0.2 seconds. Give each shooter
-// a separate beam ID outside the player slots so it stays where fired.
-void(vector start, vector finish) IG_Trail =
+// The hit flash is the only short-lived server entity per rail.
+void() IG_FlashFrame =
 {
-    local vector step;
-    local float i, count;
+    if (self.frame >= 4)
+    {
+        remove(self);
+        return;
+    }
+    self.frame = self.frame + 1;
+    self.nextthink = time + 0.045;
+};
+
+void(vector impact) IG_Flash =
+{
+    local entity flash;
+    flash = spawn();
+    flash.classname = "ig_flash";
+    flash.movetype = MOVETYPE_NONE;
+    flash.solid = SOLID_NOT;
+    setmodel(flash, "progs/igflash.spr");
+    setsize(flash, '0 0 0', '0 0 0');
+    setorigin(flash, impact);
+    flash.think = IG_FlashFrame;
+    flash.nextthink = time + 0.045;
+};
+
+// QuakeSpasm repeats beam.mdl every 30 units for 0.2 s. A unique ID
+// outside player slots keeps the trail fixed even as the shooter moves.
+void(vector start, vector finish, vector dir, float wall) IG_Trail =
+{
+    local vector step, pos;
+    local float i, count, length;
+    length = vlen(finish - start);
+    if (length < 14)
+        return;
+
     WriteByte(MSG_BROADCAST, SVC_TEMPENTITY);
-    WriteByte(MSG_BROADCAST, TE_LIGHTNING2);
+    WriteByte(MSG_BROADCAST, TE_BEAM);
     WriteShort(MSG_BROADCAST, 1000 + self.b_clientno);
     WriteCoord(MSG_BROADCAST, start_x);
     WriteCoord(MSG_BROADCAST, start_y);
@@ -102,65 +201,76 @@ void(vector start, vector finish) IG_Trail =
     WriteCoord(MSG_BROADCAST, finish_y);
     WriteCoord(MSG_BROADCAST, finish_z);
 
-    // Leave sparks behind as the beam clears. Bound the network cost
-    // even for a long shot across the entire level.
-    count = 1 + floor(vlen(finish - start) / 48);
-    if (count > 12)
-        count = 12;
+    // Quake chooses an eight-color range for each particle effect.
+    // Alternate cool white sparks with blue, drifting apart as they die.
+    count = 1 + floor(length / 38);
+    if (count > 12) count = 12;
     step = (finish - start) * (1 / count);
-    for (i = 1; i <= count; i = i + 1)
-        particle(start + step * i, '0 0 12', 244, 4);
-    particle(finish, '0 0 50', 224, 16);
+    for (i = 1; i < count; i = i + 1)
+    {
+        pos = start + step * i;
+        if (i & 1)
+            particle(pos, '0 0 1.5', 208, 5);
+        else
+            particle(pos, '0 0 -1', 32, 4);
+    }
+    if (!wall || pointcontents(finish + dir * 2) == CONTENT_SKY)
+        return;
+    pos = finish - dir * 4;
+    particle(pos, dir * -3, 208, 18);
+    particle(pos, dir * -1, 32, 10);
+    if (length > 100)
+        IG_Flash(pos);
 };
 
-// Use client-local playback. A bot's streak should never be announced
-// over the human player's game. One call per shot, highest priority first.
+void() IG_ShotSound =
+{
+    local string clip;
+    self.ig_last_shot = IG_Choose(3, self.ig_last_shot);
+    if (self.ig_last_shot == 1) clip = "instagib/rail1.wav";
+    else if (self.ig_last_shot == 2) clip = "instagib/rail2.wav";
+    else clip = "instagib/rail3.wav";
+    sound(self, CHAN_WEAPON, clip, 0.94, ATTN_NORM);
+};
+
+// Position every award on its shooter. A dedicated channel keeps it
+// independent of weapon fire and pain sounds. Only the owner sees text.
+void(string message, string clip) IG_Announce =
+{
+    if (self.ishuman)
+        centerprint(self, message);
+    sound(self, IG_CHAN_AWARD, clip, 1, 0.45);
+    self.ig_award_until = time + 1.45;
+};
+
 void(float kills, float distance) IG_Award =
 {
-
-    if (!self.ishuman || !kills)
+    local float before, streak;
+    if (!kills)
         return;
-    self.ig_streak = self.ig_streak + kills;
+    before = self.ig_streak;
+    streak = before + kills;
+    self.ig_streak = streak;
 
-    if (kills >= 3)
-    {
-        centerprint(self, "ULTRA KILL!\nThree or more in one shot");
-        stuffcmd(self, "play instagib/ultra.wav\n");
-    }
+    // Count thresholds crossed by a penetrating shot as well.
+    if (streak >= 10 && floor(streak / 5) > floor(before / 5))
+        IG_Announce("GODLIKE!", "instagib/godlike.wav");
+    else if (before < 7 && streak >= 7)
+        IG_Announce("UNSTOPPABLE!", "instagib/unstoppable.wav");
+    else if (before < 5 && streak >= 5)
+        IG_Announce("DOMINATION!", "instagib/domination.wav");
+    else if (kills >= 3)
+        IG_Announce("ULTRA KILL!\nThree or more in one shot", "instagib/ultra.wav");
+    else if (before < 3 && streak >= 3)
+        IG_Announce("RAMPAGE!", "instagib/rampage.wav");
     else if (kills == 2)
+        IG_Announce("DOUBLE RAIL!\nTwo with one shot", "instagib/multi.wav");
+    else if (time >= self.ig_award_until)
     {
-        centerprint(self, "DOUBLE RAIL!\nTwo with one shot");
-        stuffcmd(self, "play instagib/multi.wav\n");
-    }
-    else if (self.ig_streak >= 10 && self.ig_streak == floor(self.ig_streak / 5) * 5)
-    {
-        centerprint(self, "GODLIKE!");
-        stuffcmd(self, "play instagib/godlike.wav\n");
-    }
-    else if (self.ig_streak == 7)
-    {
-        centerprint(self, "UNSTOPPABLE!");
-        stuffcmd(self, "play instagib/unstoppable.wav\n");
-    }
-    else if (self.ig_streak == 5)
-    {
-        centerprint(self, "DOMINATION!");
-        stuffcmd(self, "play instagib/domination.wav\n");
-    }
-    else if (self.ig_streak == 3)
-    {
-        centerprint(self, "RAMPAGE!");
-        stuffcmd(self, "play instagib/rampage.wav\n");
-    }
-    else if (distance >= 900)
-    {
-        centerprint(self, "LONG SHOT!");
-        stuffcmd(self, "play instagib/carnage.wav\n");
-    }
-    else if (self.ig_lastkill && time - self.ig_lastkill < 1.6)
-    {
-        centerprint(self, "MULTI KILL!");
-        stuffcmd(self, "play instagib/multi.wav\n");
+        if (distance >= 900)
+            IG_Announce("LONG SHOT!", "instagib/carnage.wav");
+        else if (self.ig_lastkill && time - self.ig_lastkill < 1.6)
+            IG_Announce("MULTI KILL!", "instagib/multi.wav");
     }
     self.ig_lastkill = time;
 };
@@ -169,10 +279,10 @@ void() IG_Fire =
 {
     local entity hit;
     local vector eye, muzzle, dir, finish, cursor, endpoint;
-    local float kills, distance;
+    local float kills, distance, wall;
 
     self.attack_finished = time + 0.75;
-    sound(self, CHAN_WEAPON, "weapons/lstart.wav", 1, ATTN_NORM);
+    IG_ShotSound();
     self.punchangle_x = -3;
     eye = self.origin + self.view_ofs;
     makevectors(self.v_angle);
@@ -188,6 +298,7 @@ void() IG_Fire =
     while (kills < 16)
     {
         traceline(cursor, finish, FALSE, self);
+        wall = trace_fraction < 1;
         hit = trace_ent;
         endpoint = trace_endpos;
         if (!hit.takedamage)
@@ -206,6 +317,6 @@ void() IG_Fire =
         distance = vlen(endpoint - eye);
         cursor = endpoint;
     }
-    IG_Trail(muzzle, endpoint);
+    IG_Trail(muzzle, endpoint, dir, wall);
     IG_Award(kills, distance);
 };

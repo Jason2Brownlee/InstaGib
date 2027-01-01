@@ -1,0 +1,100 @@
+// Optional asset generator. From the project root:
+// cc -std=c99 src/rail.c -lm -o /tmp/ig-rail && /tmp/ig-rail
+// Quake MDL v6 and SPR v1. The finished assets are checked in.
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static FILE *out;
+static void begin(const char *path) {
+    out = fopen(path, "wb");
+    if (!out) { perror(path); exit(1); }
+}
+static void finish(void) {
+    if (ferror(out) || fclose(out)) { perror("writing asset"); exit(1); }
+}
+static void byte(int v) { fputc(v & 255, out); }
+static void word(uint32_t v) {
+    for (int i = 0; i < 4; ++i) byte(v >> (8*i));
+}
+static void real(float f) {
+    uint32_t bits;
+    memcpy(&bits, &f, sizeof bits);
+    word(bits);
+}
+static void vertex(int x, int y, int z) {
+    byte(x); byte(y); byte(z); byte(5);
+}
+static void face(int a, int b, int c) {
+    word(1); word(a); word(b); word(c);
+}
+
+// TE_BEAM repeats at 30 units with a fresh random roll. Use a circular
+// profile, overlapping ends and a thin flared blue collar around a hot core.
+static void beam(void) {
+    enum { sides = 10, rings = 5, width = 64, height = 8 };
+    const int x[rings] = {0, 104, 118, 133, 248};
+    const int radius[rings] = {36, 36, 67, 36, 36};
+    begin("progs/beam.mdl");
+    fwrite("IDPO", 1, 4, out); word(6);
+    real(0.125f); real(1.f/32); real(1.f/32);
+    real(-0.5f); real(-4); real(-4);
+    real(32); real(0); real(0); real(0);
+    word(1); word(width); word(height);
+    word(rings*sides); word((rings-1)*sides*2);
+    word(1); word(0); word(0); real(4);
+    word(0);
+    for (int t = 0; t < height; ++t)
+        for (int s = 0; s < width; ++s) {
+            int d = abs(s-30);
+            // Fullbright ice blue, cyan-white and a narrow white flash.
+            int color = d < 2 ? 254 : d < 6 ? 244 : d < 10 ? 246 : 245;
+            byte(t == 0 ? 0 : color);
+        }
+    for (int k = 0; k < rings; ++k)
+        for (int i = 0; i < sides; ++i) {
+            word(0); word(1 + x[k]/4); word(4);
+        }
+    for (int k = 0; k < rings-1; ++k)
+        for (int i = 0; i < sides; ++i) {
+            int a = k*sides+i, b = k*sides+(i+1)%sides;
+            face(a, a+sides, b);
+            face(b, a+sides, b+sides);
+        }
+    word(0); vertex(0,61,61); vertex(248,195,195);
+    const char name[16] = "arc";
+    fwrite(name,1,16,out);
+    for (int k = 0; k < rings; ++k)
+        for (int i = 0; i < sides; ++i) {
+            double a = 6.283185307179586*i/sides;
+            vertex(x[k],128+lround(radius[k]*cos(a)),128+lround(radius[k]*sin(a)));
+        }
+    finish();
+}
+
+// A star collapsing into a broken expanding ring. Palette 255 is clear.
+static void impact(void) {
+    begin("progs/igflash.spr");
+    fwrite("IDSP",1,4,out); word(1); word(2);
+    real(46); word(64); word(64); word(5); real(0); word(0);
+    for (int f = 0; f < 5; ++f) {
+        word(0); word(-32); word(32); word(64); word(64);
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 64; ++x) {
+                double u = x-31.5, v = y-31.5;
+                double r = hypot(u,v), a = atan2(v,u);
+                double ray = pow(fabs(cos(2*a + .32)),18);
+                double star = (7 + 23*ray + 5*pow(fabs(cos(4*a+.64)),9)) * pow(.61,f);
+                int c = 255;
+                if (fabs(r-(6+5*f)) < 1.35-.19*f && sin(7*a+f)+cos(3*a) > f*.55-2)
+                    c = f < 2 ? 245 : 244;
+                if (r < star) c = r < star*.48 ? 254 : r < star*.76 ? 246 : 244;
+                byte(c);
+            }
+    }
+    finish();
+}
+
+int main(void) { beam(); impact(); return 0; }

@@ -432,7 +432,7 @@ void() PutClientInServer =
 	SetNewParms();
     DecodeLevelParms();
     self.velocity = self.avelocity = self.punchangle = '0 0 0';
-    self.jump_flag = self.ig_streak = self.ig_lastkill = 0;
+    self.jump_flag = self.ig_streak = self.ig_lastkill = self.ig_award_until = 0;
     self.ig_target = self.enemy = world;
     self.ig_ready = time + 0.45;
     self.button0 = self.button2 = self.impulse = 0;

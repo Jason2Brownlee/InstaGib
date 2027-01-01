@@ -2,18 +2,19 @@
 
 # InstaGib
 
-- You against nine bots. First to 30 frags or five minutes. DM1 through DM6 on repeat.
-- One launcher. Unlimited ammo. No pickups. One hit and you're gibs.
-- Line up two opponents and put a rail through both. Watch the sparks hang in the air.
-- Nine flying gibs and a head. You're back in 0.8 seconds.
-- An announcer calls your streaks, long shots and multikills.
+**Jump into a quick round of Quake with bots. One hit and you're gibs.**
+
+- Fire a blue rail straight through a line of opponents.
+- Unlimited ammo. No pickups. Respawn in 0.8 seconds.
+- Hear who's on a killing streak, even around the corner.
+- First to 15 frags wins. Five minutes per round. DM1 through DM6 on repeat.
 
 ## Play
 
 1. [Download the release ZIP](https://github.com/Jason2Brownlee/InstaGib/releases) and unzip it beside `id1` in your registered Quake folder.
 2. Start QuakeSpasm with `-game instagib -listen 16 -nolan`. The match starts automatically.
 
-Open the console with **~**. Type `addbot`, `removebot` or `botcam`. For an easier match, try `skill 1`, `temp1 5`, then `restart`. To keep your settings, edit [autoexec.cfg](autoexec.cfg). [Full controls](readme.txt).
+Open the console with **~**. Type `addbot`, `removebot` or `botcam`. For an easier match, enter `skill 0` and then `restart`. To keep your settings, edit [autoexec.cfg](autoexec.cfg). [Full controls](readme.txt).
 
 ## Develop
 
@@ -32,6 +33,6 @@ To release, set `VERSION` in [Makefile](Makefile), run `make release`, then comm
 
 ## Credits
 
-- [Jason Brownlee](https://jasonbrownlee.me) · [jason.brownlee05@gmail.com](mailto:jason.brownlee05@gmail.com) · Announcer clips from [Gib Rush](https://github.com/Jason2Brownlee/GibRush).
+- [Jason Brownlee](https://jasonbrownlee.me) · [jason.brownlee05@gmail.com](mailto:jason.brownlee05@gmail.com).
 - id Software — [QuakeC 1.06](https://github.com/Jason2Brownlee/QuakeOfficialArchive/blob/main/bin/progs106.zip).
 - Ryan "FrikaC" Smith — [FrikBot X (FBXc)](https://github.com/Jason2Brownlee/QuakeBotArchive/blob/main/bin/fbxc.zip), adapted for InstaGib. Includes the six bundled DM waypoint sets, with credits to Electro and FrikaC. Original notices are in [src/frikbot](src/frikbot).
