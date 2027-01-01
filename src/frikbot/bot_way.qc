@@ -628,7 +628,10 @@ entity(entity lastone) FindRoute =
 	// kinda like FindWaypoint, only of this bots route though
 	local entity t, best;
 	local float dst, tdst, flag;
-	flag = ClientBitFlag(self.b_clientno);
+    // A direct chase or a completed route has no bits left to look up.
+    if (!self.ig_route)
+        return world;
+    flag = ClientBitFlag(self.b_clientno);
 	
 	if (lastone)
 	{
@@ -647,15 +650,20 @@ entity(entity lastone) FindRoute =
 	best = world;
 	while(t)
 	{
-		tdst = vlen(t.origin - self.origin);
-		if ((tdst < dst) &&  (t.b_sound & flag))
-		{
-			dst = tdst;
-			best = t;
-		} 
+        if (t.b_sound & flag)
+        {
+            tdst = vlen(t.origin - self.origin);
+            if (tdst < dst)
+            {
+                dst = tdst;
+                best = t;
+            }
+        }
 		t = t._next;
 	} 
-	return best;
+    if (!best)
+        self.ig_route = FALSE;
+    return best;
 };
 /*
 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
@@ -685,7 +693,8 @@ void() ClearMyRoute =
 	local float flag;
 	local entity t;
 
-	flag = ClientBitFlag(self.b_clientno);
+    self.ig_route = FALSE;
+    flag = ClientBitFlag(self.b_clientno);
 
 	t = way_head;
 	while (t)
@@ -740,6 +749,7 @@ void(entity this) mark_path =
 			return;
 		if (t == self.last_way)
 			return;
+		self.ig_route = TRUE;
 		t.b_sound = t.b_sound | flag;
 		t = t.enemy; 	
 	}

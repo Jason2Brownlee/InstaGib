@@ -74,55 +74,44 @@ static void beam(void) {
     finish();
 }
 
-// A star collapsing into a broken expanding ring. Palette 255 is clear.
+// Static impact sprites. Palette index 255 is transparent.
 static void impact(void) {
     begin("progs/igflash.spr");
     fwrite("IDSP",1,4,out); word(1); word(2);
-    real(46); word(64); word(64); word(5); real(0); word(0);
-    for (int f = 0; f < 5; ++f) {
-        word(0); word(-32); word(32); word(64); word(64);
-        for (int y = 0; y < 64; ++y)
-            for (int x = 0; x < 64; ++x) {
-                double u = x-31.5, v = y-31.5;
-                double r = hypot(u,v), a = atan2(v,u);
-                double ray = pow(fabs(cos(2*a + .32)),18);
-                double star = (7 + 23*ray + 5*pow(fabs(cos(4*a+.64)),9)) * pow(.61,f);
-                int c = 255;
-                if (fabs(r-(6+5*f)) < 1.35-.19*f && sin(7*a+f)+cos(3*a) > f*.55-2)
-                    c = f < 2 ? 245 : 244;
-                if (r < star) c = r < star*.48 ? 254 : r < star*.76 ? 246 : 244;
-                byte(c);
-            }
-    }
+    real(46); word(64); word(64); word(1); real(0); word(0);
+    word(0); word(-32); word(32); word(64); word(64);
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x) {
+            double u = x-31.5, v = y-31.5;
+            double r = hypot(u,v), a = atan2(v,u);
+            double ray = pow(fabs(cos(2*a + .32)),18);
+            double star = 7 + 23*ray + 5*pow(fabs(cos(4*a+.64)),9);
+            int c = fabs(r-6) < 1.35 ? 245 : 255;
+            if (r < star) c = r < star*.48 ? 254 : r < star*.76 ? 246 : 244;
+            byte(c);
+        }
     finish();
 }
 
-// Oriented sprite for a static surface. Cool from white-blue to char.
 static void mark(void) {
     begin("progs/igmark.spr");
     fwrite("IDSP",1,4,out); word(1); word(3);
-    real(34); word(48); word(48); word(3); real(0); word(0);
-    for (int f=0; f<3; ++f) {
-        word(0); word(-24); word(24); word(48); word(48);
-        for (int y=0; y<48; ++y)
-            for (int x=0; x<48; ++x) {
-                double u=x-23.5, v=y-23.5, a=atan2(v,u);
-                double r=hypot(u,v)+.7*sin(7*a)+.55*cos(13*a);
-                double cracks=pow(.5+.5*cos(9*a+1.6*sin(4*a)+.33*r),12);
-                double edge=14+1.2*sin(11*a)+6*cracks;
-                int c=255;
-                if (r < edge) c=2;
-                if (r < edge-2) c=0;
-                // Electric rim, heat fractures and a white-hot centre.
-                double rim=9.5-f*1.5;
-                if (r < rim+2+4*cracks && r > rim-1.5+f*.45)
-                    c=f==0 ? 245 : f==1 ? 244 : 210;
-                if (fabs(r-rim)<1 && f<2) c=f ? 245 : 246;
-                if (r < 5.5-1.5*f) c=f==0 ? 246 : f==1 ? 245 : 244;
-                if (r < 3.5-2*f) c=254;
-                byte(c);
-            }
-    }
+    real(34); word(48); word(48); word(1); real(0); word(0);
+    word(0); word(-24); word(24); word(48); word(48);
+    for (int y=0; y<48; ++y)
+        for (int x=0; x<48; ++x) {
+            double u=x-23.5, v=y-23.5, a=atan2(v,u);
+            double r=hypot(u,v)+.7*sin(7*a)+.55*cos(13*a);
+            double cracks=pow(.5+.5*cos(9*a+1.6*sin(4*a)+.33*r),12);
+            double edge=14+1.2*sin(11*a)+6*cracks;
+            int c=255;
+            if (r < edge) c=2;
+            if (r < edge-2) c=0;
+            if (r < 11.5+4*cracks && r > 8) c=245;
+            if (fabs(r-9.5)<1 || r < 5.5) c=246;
+            if (r < 3.5) c=254;
+            byte(c);
+        }
     finish();
 }
 

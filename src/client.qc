@@ -553,26 +553,10 @@ Exit deathmatch games upon conditions
 */
 void() CheckRules =
 {
-	local	float		timelimit;
-	local	float		fraglimit;
-	
-	if (gameover)	// someone else quit the game already
-		return;
-		
-	timelimit = cvar("timelimit") * 60;
-	fraglimit = cvar("fraglimit");
-	
-	if (timelimit && time >= timelimit)
-	{
-		NextLevel ();
-		return;
-	}
-	
-	if (fraglimit && self.frags >= fraglimit)
-	{
-		NextLevel ();
-		return;
-	}	
+    if (gameover)
+        return;
+    if ((ig_timelimit && time >= ig_timelimit) || (ig_fraglimit && self.frags >= ig_fraglimit))
+        NextLevel();
 };
 
 //============================================================================

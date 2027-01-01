@@ -162,20 +162,6 @@ void(entity targ, float success) bot_lost =
 		ClearMyRoute();
 		self.b_aiflags = 0;
 	}
-        else
-        {
-		if (targ.classname == "item_artifact_invisibility")
-			if (self.items & 524288)
-				bot_start_topic(3);
-                
-                if (targ.flags & FL_ITEM)
-                {
-                        if (targ.model == string_null)
-                                targ._last = world;
-                        else
-                                targ._last = self;
-                }
-        }
 
 
 	if (targ.classname != "player")
@@ -195,21 +181,10 @@ removed.
 void(entity targ) bot_check_lost =
 {
 	local vector dist;
-	dist = realorigin(targ) - self.origin;
-	dist_z = 0;
-	if (targ == world)
-		return;
+    if (targ == world)
+        return;
 
-	// waypoints and items are lost if you get close enough to them
-
-	else if (targ.flags & FL_ITEM)
-	{
-		if (vlen(targ.origin - self.origin) < 32)
-			bot_lost(targ, TRUE);
-		else if (targ.model == string_null)
-			bot_lost(targ, TRUE);
-	}
-	else if (targ.classname == "waypoint")
+    if (targ.classname == "waypoint")
 	{
 		if (!(self.b_aiflags & (AI_SNIPER | AI_AMBUSH)))
 		{
@@ -366,7 +341,6 @@ void() bot_handle_ai =
 					if (newt.health > 0) 
 					{
 						self.enemy = newt;
-						bot_weapon_switch(1);
 					}
 					else
 					{
@@ -390,25 +364,13 @@ void() bot_handle_ai =
 			self.b_aiflags = self.b_aiflags - AI_JUMP;
 		}
 	}
-	else if (self.b_aiflags & AI_SUPER_JUMP)
-	{
-		if (self.weapon != 32)
-			self.impulse = 7;
-		else if (self.flags & FL_ONGROUND)
-		{
-			self.b_aiflags = self.b_aiflags - AI_SUPER_JUMP;
-			if (bot_can_rj(self))
-			{
-				bot_jump();
-				self.v_angle_x = self.b_angle_x = 80;
-				self.button0 = TRUE;
-			}
-			else
-				bot_lost(self.target1, FALSE);
-			
-		}
-	}
-	if (self.b_aiflags & AI_SURFACE)
+    else if (self.b_aiflags & AI_SUPER_JUMP)
+    {
+        // InstaGib has no rocket jump. Replan if a route requires one.
+        self.b_aiflags = self.b_aiflags - AI_SUPER_JUMP;
+        bot_lost(self.target1, FALSE);
+    }
+    if (self.b_aiflags & AI_SURFACE)
 	{
 		if (self.waterlevel > 2)
   		{
@@ -552,7 +514,6 @@ void() bot_path =
 				if ((trace_ent.health > 0) && (self.enemy == world))
 				{
 					self.enemy = trace_ent;
-					bot_weapon_switch(1);
 					self.b_aiflags = self.b_aiflags | AI_BLIND; // nick knack paddy hack
 				}
 				else if (trace_ent.targetname)
@@ -561,7 +522,6 @@ void() bot_path =
 					if (tele.health > 0) 
 					{
 						self.enemy = tele;
-						bot_weapon_switch(1);
 					}
 					else
 					{
@@ -674,8 +634,6 @@ void() bot_angle_set =
 	else if (self.target1)
 	{
 		view = realorigin(self.target1);
-		if (self.target1.flags & FL_ITEM)
-				view = view + '0 0 48';
 		view = view - (self.origin + self.view_ofs);
 		view = vectoangles(view);
 		view_x = view_x * -1;
@@ -732,35 +690,19 @@ frame, the ai_time limits it's actual updating
 
 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 */
-float stagger_think;
-
 void() BotAI =
 {
-    // PlayerDie already cleared the route. Respawns are automatic.
-    if (self.health < 1)
+    local float phase;
+    local entity previous;
+    if (self.health < 1 || time < self.ai_time)
         return;
 
-    // stagger the bot's AI out so they all don't think at the same time, causing game
-	// 'spikes'
-	if (self.b_skill < 2)
-	{
-		if (self.ai_time > time)
-			return;
+    // Spread decisions across the interval by client slot, even after
+    // a slow frame. Never run a burst of missed decisions to catch up.
+    phase = self.b_clientno * 0.38;
+    self.ai_time = (floor(time * ig_think_rate - phase) + 1 + phase) / ig_think_rate;
 
-		self.ai_time = time + 0.05;
-		if (bot_count > 0)
-		{
-			if ((time - stagger_think) < (0.1 / bot_count))
-				self.ai_time = self.ai_time + 0.1 / (2 * bot_count);
-		}
-		else
-			return;
-	}
-	if (self.view_ofs == '0 0 0')
-		bot_start_topic(7);
-	stagger_think = time;
-
-	// shut the bot's buttons off, various functions will turn them on by AI end
+    // shut the bot's buttons off, various functions will turn them on by AI end
 
 	self.button2 = 0;
 	self.button0 = 0;
@@ -783,42 +725,37 @@ void() BotAI =
 		frik_movetogoal();
 		bot_path();
 	}
-	else
-	{
-		if (waypoint_mode < WM_EDITOR)
-                {
-                	if(self.route_failed)
-                	{
-                		if (waypoint_mode == WM_DYNAMIC)
-                	        	frik_bot_roam();
-                	        else
-                	        	self.keys = 0;
-                		self.route_failed = 0;
-                	}
-                        else if(!begin_route())
-                        {	
-                                bot_find_goal(FALSE);
-                                self.keys = 0;
-                        }
-			
-                }
-		else
-		{
-			self.b_aiflags = AI_WAIT;
-			self.keys = 0;
-		}
-	}
+    else if (self.enemy && self.enemy.classname == "player")
+    {
+        // Direct combat supplies movement. Don't flood the waypoint
+        // graph for a player who is already in sight.
+        self.keys = 0;
+        self.b_aiflags = 0;
+    }
+    else if (self.route_failed)
+    {
+        if (waypoint_mode == WM_DYNAMIC)
+            frik_bot_roam();
+        else
+            self.keys = 0;
+        self.route_failed = FALSE;
+    }
+    else if (!begin_route())
+    {
+        bot_find_goal(FALSE);
+        self.keys = 0;
+    }
 
-	// bot_angle_set points the bot at it's goal (self.enemy or target1)
+    // Aim at the enemy or the next point on the route.
 
 	bot_angle_set();
 
-	// fight my enemy. Enemy is probably a field QC coders will most likely use a lot
-	// for their own needs, since it's unused on a normal player
-	// FIXME
-	if (self.enemy)
-		bot_fight_style();
-	bot_find_enemy();
+    // Stay on a visible opponent instead of rescoring the entire roster.
+    previous = self.enemy;
+    if (self.enemy)
+        bot_fight_style();
+    if (!self.enemy)
+        bot_find_enemy(previous);
 
 	// checks to see if bot needs to start going up for air
 	if (self.waterlevel > 2)
@@ -835,11 +772,6 @@ void() BotAI =
 		}
     	}
 
-	// b_aiflags handling
-
-	
-	if (self.b_aiflags)
-		bot_handle_ai(); 
-	else
-		bot_chat(); // don't want chat to screw him up if he's rjing or something
+    if (self.b_aiflags)
+        bot_handle_ai();
 };

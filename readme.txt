@@ -1,4 +1,4 @@
-INSTAGIB 0.1.3
+INSTAGIB 0.1.4
 Quake deathmatch with bots by Jason Brownlee
 https://github.com/Jason2Brownlee/InstaGib
 
@@ -31,6 +31,7 @@ Open the console with ~ and type a command.
     botcam       Watch the next bot, then cycle back to play (impulse 103)
 
     skill 1      Bot skill, from 0 (easy) to 3 (nightmare)
+    scratch3 12  Bot decisions per second, from 8 to 30
     fraglimit 15 Frags to win, or 0 for no limit
     timelimit 5  Minutes per map, or 0 for no limit
     restart      Restart the map with the new skill

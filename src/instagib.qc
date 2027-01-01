@@ -3,9 +3,8 @@
 float intermission_running, intermission_exittime;
 string nextmap;
 float IG_CYCLE = 0.75;
-float ig_bot_marks, ig_quip_at, ig_last_quip;
-.vector ig_normal;
-.float ig_bot_mark;
+float ig_quip_at, ig_last_quip;
+float ig_fraglimit, ig_timelimit;
 float ig_next_bot, ig_filling, ig_intro_at;
 entity ig_host;
 float TE_BEAM = 13;
@@ -108,6 +107,9 @@ void() IG_Frame =
         return;
     }
 
+    // Read match settings once per frame for all players.
+    ig_fraglimit = cvar("fraglimit");
+    ig_timelimit = cvar("timelimit") * 60;
     BotFrame();
 
     // Keep the introduction centered on the first human, even if a
@@ -167,74 +169,33 @@ entity() IG_SpawnPoint =
     return best;
 };
 
-// Use one edict for the flash and the scorch. Only bot marks share
-// a budget. Each player's firing interval already limits their marks.
-void() IG_Cool =
+// Both sprites start on the shot. Each needs just one removal think.
+// A 1.35 s lifetime limits each shooter to two marks at a time.
+void(vector surface, vector normal) IG_Mark =
 {
-    if (self.frame >= 2)
-    {
-        if (self.ig_bot_mark)
-            ig_bot_marks = ig_bot_marks - 1;
-        remove(self);
-        return;
-    }
-    self.frame = self.frame + 1;
-    self.nextthink = time + 1.1;
-};
-
-void(entity mark) IG_Mark =
-{
-    if (mark.ig_normal == '0 0 0' || (mark.ig_bot_mark && ig_bot_marks >= 4))
-    {
-        remove(mark);
-        return;
-    }
-    if (mark.ig_bot_mark)
-        ig_bot_marks = ig_bot_marks + 1;
-    // SPR_ORIENTED uses the camera's winding. Its forward axis must
-    // point INTO the wall, while the origin sits just OUTSIDE it.
-    mark.angles = vectoangles(mark.ig_normal * -1);
+    local entity mark;
+    mark = spawn();
+    mark.classname = "ig_mark";
+    // SPR_ORIENTED faces the viewer when its forward axis points into the wall.
+    mark.angles = vectoangles(normal * -1);
     mark.angles_x = 0 - mark.angles_x;
-    mark.frame = 0;
     setmodel(mark, "progs/igmark.spr");
     setsize(mark, '0 0 0', '0 0 0');
-    setorigin(mark, mark.pos1 + mark.ig_normal * 0.875);
-    mark.think = IG_Cool;
-    mark.nextthink = time + 1.3;
+    setorigin(mark, surface + normal * 0.875);
+    mark.think = SUB_Remove;
+    mark.nextthink = time + 1.35;
 };
 
-void() IG_FlashFrame =
-{
-    if (self.frame >= 4)
-    {
-        IG_Mark(self);
-        return;
-    }
-    self.frame = self.frame + 1;
-    self.nextthink = time + 0.045;
-};
-
-void(vector impact, vector surface, vector normal, float closeup) IG_Flash =
+void(vector impact) IG_Flash =
 {
     local entity flash;
     flash = spawn();
-    flash.ig_normal = normal;
-    flash.ig_bot_mark = !self.ishuman;
-    flash.pos1 = surface;
     flash.classname = "ig_flash";
-    flash.movetype = MOVETYPE_NONE;
-    flash.solid = SOLID_NOT;
-    // At point-blank range the full flash would cover the screen.
-    if (closeup)
-    {
-        IG_Mark(flash);
-        return;
-    }
     setmodel(flash, "progs/igflash.spr");
     setsize(flash, '0 0 0', '0 0 0');
     setorigin(flash, impact);
-    flash.think = IG_FlashFrame;
-    flash.nextthink = time + 0.045;
+    flash.think = SUB_Remove;
+    flash.nextthink = time + 0.075;
 };
 
 // QuakeSpasm repeats beam.mdl every 30 units for 0.2 s. A unique ID
@@ -244,12 +205,19 @@ void(vector start, vector finish, vector dir, float wall, vector normal) IG_Trai
     local vector step, pos;
     local float i, count, length;
     length = vlen(finish - start);
-    if (length < 14)
+    if (wall && pointcontents(finish + dir * 2) != CONTENT_SKY)
     {
-        if (wall && normal != '0 0 0' && pointcontents(finish + dir * 2) != CONTENT_SKY)
-            IG_Flash(finish, finish, normal, TRUE);
-        return;
+        if (normal != '0 0 0')
+            IG_Mark(finish, normal);
+        pos = finish - dir * 4;
+        // Up close, keep the sparks and avoid a screen-sized flash.
+        if (length > 100)
+            IG_Flash(pos);
+        particle(pos, dir * -3, 208, 9);
+        particle(pos, dir * -1, 32, 5);
     }
+    if (length < 14)
+        return;
 
     WriteByte(MSG_BROADCAST, SVC_TEMPENTITY);
     WriteByte(MSG_BROADCAST, TE_BEAM);
@@ -274,13 +242,6 @@ void(vector start, vector finish, vector dir, float wall, vector normal) IG_Trai
         else
             particle(pos, '0 0 -1', 32, 4);
     }
-    if (!wall || pointcontents(finish + dir * 2) == CONTENT_SKY)
-        return;
-    pos = finish - dir * 4;
-    particle(pos, dir * -3, 208, 9);
-    particle(pos, dir * -1, 32, 5);
-    if (length > 100 || normal != '0 0 0')
-        IG_Flash(pos, finish, normal, length <= 100);
 };
 
 void() IG_ShotSound =
@@ -320,11 +281,9 @@ void(string message, string clip) IG_Announce =
 void() IG_Quip =
 {
     local string clip;
-    local float limit;
     if (time < ig_quip_at || random() > 0.42)
         return;
-    limit = cvar("fraglimit");
-    if (limit && self.frags >= limit)
+    if (ig_fraglimit && self.frags >= ig_fraglimit)
         return;
     ig_last_quip = IG_Choose(3, ig_last_quip);
     if (ig_last_quip == 1) clip = "instagib/ludicrous.wav";

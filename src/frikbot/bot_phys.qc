@@ -54,52 +54,40 @@ Stuff mimicking cl_input.c code
 
 =========================================
 */
-float(float key) CL_KeyState =
+void() CL_KeyMove =
 {
-	return ((self.keys & key) > 0);
-};
+    local float turn;
+    local vector view;
 
-void() CL_KeyMove = // CL_BaseMove + CL_AdjustAngles
-{
-	local float anglespeed;
-	local vector view;
-	if (self.keys != self.oldkeys)
-	{
-		self.movevect = '0 0 0';
-		self.movevect_y = self.movevect_y + (350 * CL_KeyState(KEY_MOVERIGHT)); 
-		// 350 is the default cl_sidespeed
-		self.movevect_y = self.movevect_y - (350 * CL_KeyState(KEY_MOVELEFT)); 
-		// 350 is the default cl_sidespeed
-		self.movevect_x = self.movevect_x + (200 * CL_KeyState(KEY_MOVEFORWARD)); 
-		// 200 is the default cl_forwardspeed
-		self.movevect_x = self.movevect_x - (200 * CL_KeyState(KEY_MOVEBACK)); 
-		// 200 is the default cl_backspeed
-		self.movevect_z = self.movevect_z + (200 * CL_KeyState(KEY_MOVEUP)); 
-		// 200 is the default cl_upspeed
-		self.movevect_z = self.movevect_z - (200 * CL_KeyState(KEY_MOVEDOWN)); 
-		// 200 is the default cl_upspeed
-		if (!(self.b_aiflags & AI_PRECISION))
-			self.movevect = self.movevect * 2; 
-		// 2 is the default cl_movespeedkey & bot always has +speed
-	}
-	self.oldkeys = self.keys;
+    if (self.keys != self.oldkeys)
+    {
+        self.movevect = '0 0 0';
+        if (self.keys & KEY_MOVERIGHT) self.movevect_y = 350;
+        if (self.keys & KEY_MOVELEFT) self.movevect_y = self.movevect_y - 350;
+        if (self.keys & KEY_MOVEFORWARD) self.movevect_x = 200;
+        if (self.keys & KEY_MOVEBACK) self.movevect_x = self.movevect_x - 200;
+        if (self.keys & KEY_MOVEUP) self.movevect_z = 200;
+        if (self.keys & KEY_MOVEDOWN) self.movevect_z = self.movevect_z - 200;
+        if (!(self.b_aiflags & AI_PRECISION))
+            self.movevect = self.movevect * 2;
+        self.oldkeys = self.keys;
+    }
 
-	if (self.b_skill != 2) // use mouse emulation
-	{
-		anglespeed = 1.5 * real_frametime; 
-		// 1.5 is the default cl_anglespeedkey & bot always has +speed
-		self.v_angle_y = self.v_angle_y + anglespeed * CL_KeyState(KEY_LOOKLEFT) * 140; 
-		// 140 is default cl_yawspeed
-		self.v_angle_y = self.v_angle_y - anglespeed * CL_KeyState(KEY_LOOKRIGHT) * 140; 
-		// 140 is default cl_yawspeed
-		self.v_angle_x = self.v_angle_x - anglespeed * CL_KeyState(KEY_LOOKUP) * 150; 
-		// 150 is default cl_pitchspeed
-		self.v_angle_x = self.v_angle_x + anglespeed * CL_KeyState(KEY_LOOKDOWN) * 150; 
-		// 150 is default cl_pitchspeed
-	}
-	else
-	{
-		view_x = angcomp(self.b_angle_x, self.v_angle_x);
+    if (self.b_skill != 2)
+    {
+        // Keep keyboard turning smooth between decisions. Below 12 Hz
+        // limit each turn so it cannot skip over the aiming tolerance.
+        turn = 1.5 * real_frametime;
+        if (ig_think_rate < 12)
+            turn = turn * ig_think_rate / 12;
+        if (self.keys & KEY_LOOKLEFT) self.v_angle_y = self.v_angle_y + turn * 140;
+        if (self.keys & KEY_LOOKRIGHT) self.v_angle_y = self.v_angle_y - turn * 140;
+        if (self.keys & KEY_LOOKUP) self.v_angle_x = self.v_angle_x - turn * 150;
+        if (self.keys & KEY_LOOKDOWN) self.v_angle_x = self.v_angle_x + turn * 150;
+    }
+    else
+    {
+        view_x = angcomp(self.b_angle_x, self.v_angle_x);
 		view_y = angcomp(self.b_angle_y, self.v_angle_y);
 		if (vlen(view) > 30)
 		{
@@ -307,7 +295,8 @@ void() SV_ClientThink =
 
 	if (self.movetype == MOVETYPE_NONE)
 		return;
-	DropPunchAngle(); 
+	if (self.punchangle != '0 0 0')
+        DropPunchAngle();
 	if (self.health <= 0)
 		return;
 	self.v_angle_z = 0; // V_CalcRoll removed, sucks
@@ -600,11 +589,11 @@ void() SV_FlyMove =
 		}
 	}
 
-	setmodel (self.phys_obj, string_null);
-	self.phys_obj.movetype = MOVETYPE_STEP;
-	
-	self.phys_obj.solid = SOLID_TRIGGER;
-	self.phys_obj.touch = RemoveThud;
+    // This invisible helper never needs a model. Setting one every
+    // frame would reset its bounds and relink it before setsize.
+    self.phys_obj.movetype = MOVETYPE_STEP;
+    self.phys_obj.solid = SOLID_TRIGGER;
+    self.phys_obj.touch = RemoveThud;
 	setsize(self.phys_obj, self.mins, self.maxs);
 	self.phys_obj.dest2 = self.phys_obj.origin = self.origin;
 	self.phys_obj.watertype = 0;

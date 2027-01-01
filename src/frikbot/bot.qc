@@ -140,6 +140,8 @@ for all variables in the bot...
 .float	b_menu, b_menu_time, b_menu_value;
 .float route_failed, dyn_flags, dyn_time;
 .float dyn_plat;
+.float ig_probe_at, ig_route;
+float ig_think_rate, ig_settings_at;
 .entity	temp_way, last_way, phys_obj;
 .entity	target1, target2, target3, target4;
 .entity	_next, _last;
@@ -639,21 +641,9 @@ float () BotPreFrame =
 			return TRUE;
 		
 	}
-	if (self.b_frags != self.frags)
-	{
-		
-		if (self.b_frags > self.frags)
-		{
-			if (pointcontents(self.origin) == CONTENT_LAVA)
-				bot_start_topic(10);
-			else
-				bot_start_topic(9);
-		}
-		else
-			bot_start_topic(2);
-		self.b_frags = self.frags;
-	}
-	DynamicWaypoint();
+    // The supplied routes are static. Still process teleporter changes.
+    if (waypoint_mode != WM_LOADED || self.teleport_time > self.portal_time)
+        DynamicWaypoint();
 	return FALSE;
 };
 float () BotPostFrame =
@@ -965,6 +955,7 @@ void(float whichteam, float whatbot, float whatskill) BotConnect =
 	else if (whatskill < 0)
 		whatskill = 0;
 	self.b_skill = whatskill;
+    self.ai_time = self.ig_probe_at = 0;
 
 	if (teamplay && !coop)
 	{
@@ -1062,36 +1053,51 @@ void() WaypointWatch =
 
 void() BotFrame =
 {
-	local float num;
+    local entity player;
 
-	// for the sake of speed
-	sv_maxspeed = cvar("sv_maxspeed");
-	sv_gravity = cvar("sv_gravity");
-	sv_friction = cvar("sv_friction");
-	sv_accelerate = cvar("sv_accelerate");
-	sv_stopspeed = cvar("sv_stopspeed");
-	real_frametime = frametime; // in NQ this is alright
-	
-	self = nextent(world);
-	num = 0;
-	while (num < max_clients)
-	{
-		if (self.ishuman == FALSE)
-		{
-			if (active_clients & ClientBitFlag(num))
-			{
-				frik_obstacles();
-				CL_KeyMove();
-				SV_ClientThink();
-				SV_Physics_Client();
-			}
-		}
-		self = nextent(self);
-		num = num + 1;
-	}
-	WaypointWatch();
+    WaypointWatch();
+    if (!bot_count)
+        return;
 
-	self = world;
+    // Refresh live settings at most once a second, including console edits.
+    if (time >= ig_settings_at)
+    {
+        sv_maxspeed = cvar("sv_maxspeed");
+        sv_gravity = cvar("sv_gravity");
+        sv_friction = cvar("sv_friction");
+        sv_accelerate = cvar("sv_accelerate");
+        sv_stopspeed = cvar("sv_stopspeed");
+        ig_think_rate = cvar("scratch3");
+        if (ig_think_rate <= 0) ig_think_rate = 12;
+        if (ig_think_rate < 8) ig_think_rate = 8;
+        if (ig_think_rate > 30) ig_think_rate = 30;
+        ig_settings_at = time + 1;
+    }
+    real_frametime = frametime;
+
+    // Visit connected players only. Keep input and physics at full rate.
+    player = player_head;
+    while (player)
+    {
+        self = player;
+        player = player._next;
+        if (!self.ishuman && self.b_clientno >= 0)
+        {
+            if (self.health > 0)
+            {
+                // At 320 units/s a 32-unit lookahead spans about three probes.
+                if (time >= self.ig_probe_at)
+                {
+                    self.ig_probe_at = time + 0.03;
+                    frik_obstacles();
+                }
+                CL_KeyMove();
+                SV_ClientThink();
+            }
+            SV_Physics_Client();
+        }
+    }
+    self = world;
 };
 
 /*

@@ -42,108 +42,45 @@ this notice in its entirety.
 
 */
 
-
-
-float(entity e) bot_size_player =
+// The rail aims at the torso. One trace there replaces the old
+// multi-corner test, which could pick a target with only a foot exposed.
+float(entity foe) bot_rail_visible =
 {
-	local float sz;
-
-	sz = e.health + e.armorvalue * e.armortype;
-	if (e.weapon == 32)
-		sz = sz + 60;
-	else if (e.weapon == 64)
-		sz = sz + 60;
-	else if (e.weapon == 16)
-		sz = sz + 50;
-	else if (e.weapon == 8)
-		sz = sz + 50;
-	else if (e.weapon == 4)
-		sz = sz + 40;
-	else if (e.weapon == 2)
-		sz = sz + 40;
-	else if (e.weapon == 1)
-		sz = sz + 10;
-	else if (e.weapon == 4096)
-		sz = sz - 50;
-	if (e.items & 4194304) // Quad
-		sz = sz + 200;
-	if (e.items & 1048576) // Invul
-		sz = sz + 300;
-	if (e.items & 524288) // Invis
-		sz = sz + 250;
-	return sz;
+    traceline(self.origin + self.view_ofs, realorigin(foe), TRUE, self);
+    if (trace_inwater && trace_inopen)
+        return FALSE;
+    return trace_fraction == 1;
 };
 
-// The rail is instant. Only players are threats, so skip the three
-// full entity scans for grenades, rockets and nails on each AI tick.
-void() bot_find_enemy =
+// Everyone has the same weapon and dies in one hit. Pick the nearest
+// visible player. A shot within earshot still draws the bot's attention.
+void(entity lost) bot_find_enemy =
 {
     local entity foe;
-    local float best, score;
-    if (waypoint_mode > WM_LOADED)
-        return;
+    local float best, distance;
 
-    best = 9999999;
-    if (self.enemy)
-        best = bot_size_player(self.enemy) + vlen(self.origin - realorigin(self.enemy)) * 0.5;
-
+    best = 8192;
     foe = player_head;
     while (foe)
     {
-        if (foe != self && foe != self.enemy && foe.modelindex && foe.health > 0
-            && !(teamplay && self.team == foe.team))
+        if (foe != self && foe != lost && foe.health > 0 && foe.takedamage
+            && foe.classname == "player" && !(teamplay && self.team == foe.team))
         {
-            score = bot_size_player(foe) + vlen(foe.origin - self.origin) * 0.5;
-            if (score < best)
+            distance = vlen(foe.origin - self.origin);
+            if (distance < best && foe.b_sound <= time && self.b_skill != 3)
+                if (!fov(foe))
+                    distance = best;
+            if (distance < best)
             {
-                if (foe.b_sound <= time && self.b_skill != 3)
-                    if (!fov(foe))
-                        score = best;
-            }
-            if (score < best)
-            {
-                if (fisible(foe))
+                if (bot_rail_visible(foe))
                 {
                     self.enemy = foe;
-                    best = score;
+                    best = distance;
                 }
             }
         }
         foe = foe._next;
     }
-};
-
-
-
-
-/*
--=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-
-weapon_range
-
-_x "sweet spot range" - try to maintain this range if possible
-_y minimum range bot can be to be effective (rl/gl) (move away)
-_z maximum range bot can be to be effective (lg/axe) (move in)
--=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-*/
-
-vector(float wep) weapon_range =
-{
-    return '300 0 8192';
-};
-/*
--=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-
-bot_weapon_switch
-
-Pick a weapon based on range / ammo
-
--=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-*/
-
-void(float brange) bot_weapon_switch =
-{
-    // One weapon with unlimited ammunition.
 };
 
 void() bot_shoot = 
@@ -163,102 +100,57 @@ void() bot_shoot =
     self.button0 = TRUE;
 };
 
-/*
--=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-
-Bot_fight_style
-
-This is the core of the bot's thinking when
-attacking an enemy. 
-
--=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-*/
-
 void() bot_fight_style =
 {
-	local vector v, org;
-	local float foedist, mysz, foesz;
-
-
-	if (self.enemy.health <= 0)
-	{
-		self.ig_target = self.enemy = world;
-		return;
-	}
-	else if (!self.enemy.takedamage)
-	{
-		self.ig_target = self.enemy = world;
-		return;
-	}
-	else if (!fisible(self.enemy))
-	{
-		self.ig_target = self.enemy = world;
-		return;
-	}
-
-	org = realorigin(self.enemy);
-	makevectors(self.v_angle);
-
-	// decide if I should shoot
-
-	foedist = vlen(org - self.origin);
-	v = weapon_range(self.weapon);
-	if (foedist > v_y && foedist < v_z)
-	{
-        // The rail has no splash radius. Only team games need a
-        // second trace to check for a teammate in the firing line.
-        if (teamplay || coop)
-        {
-            traceline(self.origin + self.view_ofs, self.origin + self.view_ofs + v_forward * v_z, FALSE, self);
-            if (trace_ent.classname == "player" && (coop || trace_ent.team == self.team))
-                return;
-        }
-        bot_shoot();
+    local vector delta;
+    local float distance;
+    if (self.enemy.health <= 0 || !self.enemy.takedamage)
+    {
+        self.ig_target = self.enemy = world;
+        return;
     }
 
-	if (!(self.b_aiflags & (AI_PRECISION | AI_BLIND | AI_OBSTRUCTED)))
-	{
-		foesz = bot_size_player(self.enemy);
-		mysz = bot_size_player(self) + 5;
+    // Keep shootable switches and doors available to the waypoint code.
+    if (self.enemy.classname != "player")
+    {
+        if (fisible(self.enemy))
+            bot_shoot();
+        else
+            self.ig_target = self.enemy = world;
+        return;
+    }
+    if (!bot_rail_visible(self.enemy))
+    {
+        self.ig_target = self.enemy = world;
+        return;
+    }
+    if (teamplay || coop)
+    {
+        makevectors(self.v_angle);
+        traceline(self.origin + self.view_ofs, self.origin + self.view_ofs + v_forward * 8192, FALSE, self);
+        if (trace_ent.classname == "player" && (coop || trace_ent.team == self.team))
+            return;
+    }
+    bot_shoot();
 
-		if (foesz > mysz)
-		{
-			if (teamplay)
-			{
-				if (random() < 0.02)
-				{
-					bot_start_topic(5);
-					self.b_chattime = 1;
-				}
-			}
-			
-			return;
-		}
-		else if (mysz < 140)
-			return;
-		else if (!(self.enemy.flags & FL_MONSTER))
-		{
-			if (foedist + 32 <  v_x)
-				frik_walkmove(self.origin - org);
-			else if (foedist - 32 >  v_x)
-				frik_walkmove(org - self.origin);
-			else if (self.wallhug)
-				frik_walkmove(v_right);
-			else
-				frik_walkmove(v_right * -1);
-		}
-	}
-	else
-	{
-		foesz = bot_size_player(self.enemy);
-		mysz = bot_size_player(self) + 5;
-
-		if (foesz > mysz)
-			return;
-		else if (mysz < 140)
-			return;
-		self.keys = self.keys & 960;
-	}
+    if (self.b_aiflags & (AI_PRECISION | AI_BLIND | AI_OBSTRUCTED))
+    {
+        self.keys = self.keys & 960;
+        return;
+    }
+    // Close the distance, then strafe at FrikBot's usual fighting range.
+    delta = self.enemy.origin - self.origin;
+    distance = vlen(delta);
+    if (distance < 268)
+        frik_walkmove(delta * -1);
+    else if (distance > 332)
+        frik_walkmove(delta);
+    else
+    {
+        makevectors(self.v_angle);
+        if (self.wallhug)
+            frik_walkmove(v_right);
+        else
+            frik_walkmove(v_right * -1);
+    }
 };
-
-
