@@ -1,4 +1,4 @@
-[![InstaGib — Quake deathmatch with bots by Jason Brownlee](images/InstaGib-Social.jpg)](https://github.com/Jason2Brownlee/InstaGib/releases)
+[[![InstaGib — Quake deathmatch with bots by Jason Brownlee](images/InstaGib-Social.jpg)](https://github.com/Jason2Brownlee/InstaGib/releases)](https://youtu.be/mwRDRkEtgZM?si=Zsnu6gtAvJG_Mvze)
 
 # InstaGib
 
@@ -10,7 +10,7 @@
 - Hear who's on a killing streak, even around the corner.
 - First to 15 frags wins. Five minutes per round. DM1 through DM6 on repeat.
 
-[Download InstaGib](https://github.com/Jason2Brownlee/InstaGib/releases) · [Installation and configuration](readme.txt)
+**[Watch Teaser](https://youtu.be/mwRDRkEtgZM?si=Zsnu6gtAvJG_Mvze)** | **[Watch Trailer](https://youtu.be/3mQPw1e00LE?si=z3s8NuMartMd-Ihc)** | **[Download InstaGib](https://github.com/Jason2Brownlee/InstaGib/releases)** | **[Installation and configuration](readme.txt)**
 
 <details>
 <summary>Build and release</summary>
