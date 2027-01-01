@@ -1,4 +1,4 @@
-[[![InstaGib — Quake deathmatch with bots by Jason Brownlee](images/InstaGib-Social.jpg)](https://github.com/Jason2Brownlee/InstaGib/releases)](https://youtu.be/mwRDRkEtgZM?si=Zsnu6gtAvJG_Mvze)
+[![InstaGib — Quake deathmatch with bots by Jason Brownlee](images/InstaGib-Social.jpg)](https://github.com/Jason2Brownlee/InstaGib/releases)](https://youtu.be/mwRDRkEtgZM?si=Zsnu6gtAvJG_Mvze)
 
 # InstaGib
 
