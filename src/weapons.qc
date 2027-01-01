@@ -758,7 +758,7 @@ void() W_SetCurrentAmmo =
 {
     self.items = IT_ROCKET_LAUNCHER | IT_ROCKETS;
     self.weapon = IT_ROCKET_LAUNCHER;
-    self.weaponmodel = "progs/v_rock2.mdl";
+    self.weaponmodel = "progs/v_rail.mdl";
     self.weaponframe = 0;
     self.ammo_rockets = self.currentammo = 100;
     player_run();

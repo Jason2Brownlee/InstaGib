@@ -1,4 +1,4 @@
-VERSION = 0.1.4
+VERSION = 0.1.5
 
 include local.mk.example
 -include local.mk
@@ -18,7 +18,7 @@ install: build
 	test -d "$(QUAKE_DIR)/id1"
 	mkdir -p "$(GAME)/sound/instagib" "$(GAME)/progs"
 	cp build/progs.dat "$(GAME)/"
-	cp progs/beam.mdl progs/igflash.spr progs/igmark.spr "$(GAME)/progs/"
+	cp progs/beam.mdl progs/v_rail.mdl progs/igflash.spr progs/igmark.spr "$(GAME)/progs/"
 	cp sound/instagib/*.wav "$(GAME)/sound/instagib/"
 	sed -e 's/^skill .*/skill $(SKILL)/' -e 's/^scratch1 .*/scratch1 $(BOTS)/' \
 	    -e 's/^fraglimit .*/fraglimit $(FRAGLIMIT)/' -e 's/^timelimit .*/timelimit $(TIMELIMIT)/' \
@@ -61,11 +61,11 @@ endif
 stage:
 	rm -rf build/instagib
 	mkdir -p build/instagib/src/frikbot build/instagib/src/waypoints build/instagib/sound/instagib build/instagib/progs dist
-	cp src/*.qc src/rail.c src/progs.src build/instagib/src/
+	cp src/*.qc src/rail.c src/launcher.c src/progs.src build/instagib/src/
 	cp src/frikbot/*.qc build/instagib/src/frikbot/
 	cp src/waypoints/*.qc build/instagib/src/waypoints/
 	cp sound/instagib/*.wav build/instagib/sound/instagib/
-	cp progs/beam.mdl progs/igflash.spr progs/igmark.spr build/instagib/progs/
+	cp progs/beam.mdl progs/v_rail.mdl progs/igflash.spr progs/igmark.spr build/instagib/progs/
 	cp autoexec.cfg build/instagib/
 	sed '1s/.*/INSTAGIB $(VERSION)/' readme.txt > build/instagib/readme.txt
 
