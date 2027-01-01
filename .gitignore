@@ -1,0 +1,12 @@
+local.mk
+build/
+dist/
+*.dat
+*.lno
+*.log
+*.bak
+*.dem
+*.sav
+.DS_Store
+._*
+.tools/

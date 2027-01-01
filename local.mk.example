@@ -1,0 +1,16 @@
+# Copy to local.mk for personal settings. Leave paths unquoted.
+QUAKE_DIR = $(HOME)/Games/Quake
+QUAKE = $(QUAKE_DIR)/QuakeSpasm-SDL2.app
+# Leave as is for PATH or automatic build. Or set QCC = /opt/homebrew/bin/fteqcc
+QCC = $(shell command -v fteqcc)
+
+RUN_RES = 1280x720
+PLAY_RES = 1920x1080
+PLAY_MODE = fullscreen
+FPS = 144
+
+MAP = dm1
+BOTS = 9
+SKILL = 2
+FRAGLIMIT = 30
+TIMELIMIT = 5
