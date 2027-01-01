@@ -1,6 +1,6 @@
 # InstaGib
 
-![InstaGib — Quake deathmatch with bots by Jason Brownlee](images/InstaGib-Social.jpg)](https://github.com/Jason2Brownlee/InstaGib/releases)
+[![InstaGib — Quake deathmatch with bots by Jason Brownlee](images/InstaGib-Social.jpg)]](https://youtu.be/mwRDRkEtgZM?si=Zsnu6gtAvJG_Mvze)
 
 **Jump into a quick round of Quake with bots. One hit and you're gibs.**
 
