@@ -457,7 +457,9 @@ void() PutClientInServer =
 	setmodel (self, "progs/eyes.mdl");
 	modelindex_eyes = self.modelindex;
 
-	setmodel (self, "progs/player.mdl");
+// Everyone carries the rail launcher, so this one model is the whole
+// visible weapon system. Your own model is never drawn in first person.
+	setmodel (self, "progs/w_rail.mdl");
 	modelindex_player = self.modelindex;
 
 	setsize (self, VEC_HULL_MIN, VEC_HULL_MAX);

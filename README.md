@@ -5,6 +5,7 @@
 **Jump into a quick round of Quake with bots. One hit and you're gibs.**
 
 - Fire a blue rail straight through a line of opponents.
+- See the rail launcher in everyone's hands. Dark charge bars mean they've just fired.
 - Unlimited ammo. No pickups. Respawn in 0.8 seconds.
 - Hear who's on a killing streak, even around the corner.
 - First to 15 frags wins. Five minutes per round. DM1 through DM6 on repeat.
@@ -19,6 +20,7 @@ Copy [local.mk.example](local.mk.example) to `local.mk` to change paths, resolut
 
 ```sh
 make build       # Compile build/progs.dat
+make assets      # Rebuild the generated models and rail sounds (optional)
 make run         # Play in a 1280x720 window
 make play        # Play fullscreen at 1920x1080
 make snapshot    # Zip the complete source project
@@ -33,5 +35,6 @@ To release, set `VERSION` in [Makefile](Makefile), run `make release`, then comm
 ## Credits
 
 - [Jason Brownlee](https://jasonbrownlee.me) · [jason.brownlee05@gmail.com](mailto:jason.brownlee05@gmail.com).
-- id Software — [QuakeC 1.06](https://github.com/Jason2Brownlee/QuakeOfficialArchive/blob/main/bin/progs106.zip).
+- id Software — [QuakeC 1.06](https://github.com/Jason2Brownlee/QuakeOfficialArchive/blob/main/bin/progs106.zip). The player body and animations in `progs/w_rail.mdl` come from the original `player.mdl`.
 - Ryan "FrikaC" Smith — [FrikBot X (FBXc)](https://github.com/Jason2Brownlee/QuakeBotArchive/blob/main/bin/fbxc.zip), adapted for InstaGib. Includes the six bundled DM waypoint sets, with credits to Electro and FrikaC. Original notices are in [src/frikbot](src/frikbot).
+- MDQNet's QuakeWorld VWep 1.3 (1999) — the idea of one complete player model per visible weapon. Studied through Ryan "FrikaC" Smith's [FrikBot for QW VWep](https://github.com/Jason2Brownlee/QuakeBotArchive/blob/main/bin/frikvwep.zip). InstaGib's version is new and uses no VWep code or models.

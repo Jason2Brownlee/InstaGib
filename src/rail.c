@@ -32,45 +32,46 @@ static void face(int a, int b, int c) {
 }
 
 // TE_BEAM repeats at 30 units with a fresh random roll. Use a circular
-// profile, overlapping ends and a painted blue collar around a hot core.
+// profile and overlapping ends. Two outer shells are wound inside out, so
+// only their far walls are drawn. They sit behind the white-hot core and
+// read as a blue glow from every angle. Width matches the launcher's bore.
 static void beam(void) {
-    enum { sides = 6, rings = 2, width = 64, height = 8 };
-    const int x[rings] = {0, 248};
-    const int radius[rings] = {40, 40};
+    enum { sides = 8, shells = 3, width = 64, height = 8 };
+    const int x[2] = {0, 248};
+    const int radius[shells] = {42, 70, 96};    // 1.3, 2.2 and 3 units
+    const int color[shells] = {254, 245, 244};
     begin("progs/beam.mdl");
     fwrite("IDPO", 1, 4, out); word(6);
     real(0.125f); real(1.f/32); real(1.f/32);
     real(-0.5f); real(-4); real(-4);
     real(32); real(0); real(0); real(0);
     word(1); word(width); word(height);
-    word(rings*sides); word((rings-1)*sides*2);
+    word(shells*2*sides); word(shells*sides*2);
     word(1); word(0); word(0); real(4);
     word(0);
+    // One fullbright band of the skin for each shell.
     for (int t = 0; t < height; ++t)
-        for (int s = 0; s < width; ++s) {
-            int d = abs(s-30);
-            // Fullbright ice blue, cyan-white and a narrow white flash.
-            int color = d < 2 ? 254 : d < 6 ? 244 : d < 10 ? 246 : 245;
-            byte(t == 0 ? 0 : color);
+        for (int s = 0; s < width; ++s)
+            byte(s+t ? color[s*shells/width] : 0);
+    for (int n = 0; n < shells; ++n)
+        for (int i = 0; i < 2*sides; ++i) {
+            word(0); word(10 + n*21); word(4);
         }
-    for (int k = 0; k < rings; ++k)
+    for (int n = 0; n < shells; ++n)
         for (int i = 0; i < sides; ++i) {
-            word(0); word(1 + x[k]/4); word(4);
+            int a = n*2*sides+i, b = n*2*sides+(i+1)%sides;
+            if (n) { face(b, a+sides, a); face(b+sides, a+sides, b); }
+            else   { face(a, a+sides, b); face(b, a+sides, b+sides); }
         }
-    for (int k = 0; k < rings-1; ++k)
-        for (int i = 0; i < sides; ++i) {
-            int a = k*sides+i, b = k*sides+(i+1)%sides;
-            face(a, a+sides, b);
-            face(b, a+sides, b+sides);
-        }
-    word(0); vertex(0,61,61); vertex(248,195,195);
+    word(0); vertex(0,32,32); vertex(248,224,224);
     const char name[16] = "arc";
     fwrite(name,1,16,out);
-    for (int k = 0; k < rings; ++k)
-        for (int i = 0; i < sides; ++i) {
-            double a = 6.283185307179586*i/sides;
-            vertex(x[k],128+lround(radius[k]*cos(a)),128+lround(radius[k]*sin(a)));
-        }
+    for (int n = 0; n < shells; ++n)
+        for (int k = 0; k < 2; ++k)
+            for (int i = 0; i < sides; ++i) {
+                double a = 6.283185307179586*i/sides;
+                vertex(x[k],128+lround(radius[n]*cos(a)),128+lround(radius[n]*sin(a)));
+            }
     finish();
 }
 

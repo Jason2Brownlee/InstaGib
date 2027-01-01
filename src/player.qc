@@ -584,7 +584,7 @@ void() PlayerDie =
 
 void() set_suicide_frame =
 {	// used by klill command and diconnect command
-	if (self.model != "progs/player.mdl")
+	if (self.model != "progs/w_rail.mdl")
 		return;	// allready gibbed
 	self.frame = $deatha11;
 	self.solid = SOLID_NOT;

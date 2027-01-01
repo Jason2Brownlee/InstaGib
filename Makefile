@@ -1,9 +1,9 @@
-VERSION = 0.1.5
+VERSION = 0.1.6
 
 include local.mk.example
 -include local.mk
 
-.PHONY: build install run play release dist snapshot clean
+.PHONY: build install run play assets release dist snapshot clean
 
 # Q302 covers unused variables in the original QuakeC sources.
 build:
@@ -18,7 +18,7 @@ install: build
 	test -d "$(QUAKE_DIR)/id1"
 	mkdir -p "$(GAME)/sound/instagib" "$(GAME)/progs"
 	cp build/progs.dat "$(GAME)/"
-	cp progs/beam.mdl progs/v_rail.mdl progs/igflash.spr progs/igmark.spr "$(GAME)/progs/"
+	cp progs/beam.mdl progs/v_rail.mdl progs/w_rail.mdl progs/igflash.spr progs/igmark.spr "$(GAME)/progs/"
 	cp sound/instagib/*.wav "$(GAME)/sound/instagib/"
 	sed -e 's/^skill .*/skill $(SKILL)/' -e 's/^scratch1 .*/scratch1 $(BOTS)/' \
 	    -e 's/^fraglimit .*/fraglimit $(FRAGLIMIT)/' -e 's/^timelimit .*/timelimit $(TIMELIMIT)/' \
@@ -56,16 +56,25 @@ endif
 	$(MAKE) -C .tools/fteqcc-20251105 qcc BASE_LDFLAGS=-lz
 	cp .tools/fteqcc-20251105/fteqcc.bin $@
 
+# Optional. Rebuild the generated models, sprites and rail sounds.
+assets:
+	mkdir -p build
+	cc -std=c99 src/rail.c -lm -o build/ig-rail && build/ig-rail
+	cc -std=c99 src/launcher.c -lm -o build/ig-gun && build/ig-gun
+	cc -std=c99 src/vwep.c -lm -o build/ig-vwep && build/ig-vwep "$(QUAKE_DIR)/id1/pak0.pak"
+	cc -std=c99 src/sound.c -lm -o build/ig-sound && build/ig-sound
+
 # Both ZIPs have a single top-level folder, independent of the checkout name.
 .PHONY: stage
 stage:
 	rm -rf build/instagib
-	mkdir -p build/instagib/src/frikbot build/instagib/src/waypoints build/instagib/sound/instagib build/instagib/progs dist
-	cp src/*.qc src/rail.c src/launcher.c src/progs.src build/instagib/src/
+	mkdir -p build/instagib/src/frikbot build/instagib/src/waypoints build/instagib/src/audio build/instagib/sound/instagib build/instagib/progs dist
+	cp src/*.qc src/*.c src/progs.src build/instagib/src/
+	cp src/audio/*.wav build/instagib/src/audio/
 	cp src/frikbot/*.qc build/instagib/src/frikbot/
 	cp src/waypoints/*.qc build/instagib/src/waypoints/
 	cp sound/instagib/*.wav build/instagib/sound/instagib/
-	cp progs/beam.mdl progs/v_rail.mdl progs/igflash.spr progs/igmark.spr build/instagib/progs/
+	cp progs/beam.mdl progs/v_rail.mdl progs/w_rail.mdl progs/igflash.spr progs/igmark.spr build/instagib/progs/
 	cp autoexec.cfg build/instagib/
 	sed '1s/.*/INSTAGIB $(VERSION)/' readme.txt > build/instagib/readme.txt
 

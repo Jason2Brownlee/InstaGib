@@ -58,6 +58,7 @@ void() IG_Init =
     ig_filling = TRUE;
     ig_next_bot = time + 0.65;
 
+    precache_model("progs/w_rail.mdl");
     precache_model("progs/beam.mdl");
     precache_model("progs/igflash.spr");
     precache_sound("instagib/rail1.wav");
@@ -198,8 +199,56 @@ void(vector impact) IG_Flash =
     flash.nextthink = time + 0.075;
 };
 
+// Where the barrel of w_rail.mdl ends in frame rockatt1. The engine turns
+// a player's model with the view, but only tilts it a third as far.
+vector() IG_Muzzle =
+{
+    local vector ang, pos;
+    ang = self.v_angle;
+    ang_x = ang_x / 3;
+    ang_z = 0;
+    makevectors(ang);
+    pos = self.origin + v_forward * 27 + v_right * 13.6 + v_up * 11;
+    // Standing against a wall, start from the near side of it.
+    traceline(self.origin, pos, TRUE, self);
+    return trace_endpos;
+};
+
 // QuakeSpasm repeats beam.mdl every 30 units for 0.2 s. A unique ID
 // outside player slots keeps the trail fixed even as the shooter moves.
+void(float to, vector start, vector finish) IG_Beam =
+{
+    WriteByte(to, SVC_TEMPENTITY);
+    WriteByte(to, TE_BEAM);
+    WriteShort(to, 1000 + self.b_clientno);
+    WriteCoord(to, start_x);
+    WriteCoord(to, start_y);
+    WriteCoord(to, start_z);
+    WriteCoord(to, finish_x);
+    WriteCoord(to, finish_y);
+    WriteCoord(to, finish_z);
+};
+
+// Everyone sees the beam leave the gun in the shooter's hands. The shooter,
+// and anyone riding along on the bot camera, then get the same beam from
+// their own first-person barrel. The shared ID makes it replace the first.
+void(vector start, vector finish) IG_ShowBeam =
+{
+    local entity viewer;
+    IG_Beam(MSG_BROADCAST, IG_Muzzle(), finish);
+    viewer = player_head;
+    while (viewer)
+    {
+        if (viewer.ishuman)
+            if (viewer == self || (viewer.classname == "botcam" && viewer.enemy == self))
+            {
+                msg_entity = viewer;
+                IG_Beam(MSG_ONE, start, finish);
+            }
+        viewer = viewer._next;
+    }
+};
+
 void(vector start, vector finish, vector dir, float wall, vector normal) IG_Trail =
 {
     local vector step, pos;
@@ -219,15 +268,7 @@ void(vector start, vector finish, vector dir, float wall, vector normal) IG_Trai
     if (length < 14)
         return;
 
-    WriteByte(MSG_BROADCAST, SVC_TEMPENTITY);
-    WriteByte(MSG_BROADCAST, TE_BEAM);
-    WriteShort(MSG_BROADCAST, 1000 + self.b_clientno);
-    WriteCoord(MSG_BROADCAST, start_x);
-    WriteCoord(MSG_BROADCAST, start_y);
-    WriteCoord(MSG_BROADCAST, start_z);
-    WriteCoord(MSG_BROADCAST, finish_x);
-    WriteCoord(MSG_BROADCAST, finish_y);
-    WriteCoord(MSG_BROADCAST, finish_z);
+    IG_ShowBeam(start, finish);
 
     // Quake chooses an eight-color range for each particle effect.
     // Alternate cool white sparks with blue, drifting apart as they die.
@@ -248,8 +289,9 @@ void() IG_ShotSound =
 {
     local string clip;
     self.ig_last_shot = IG_Choose(3, self.ig_last_shot);
-    // Player clips include the recharge. Bot blasts stop at the tail
-    // of the impact so a packed room never fills with charging tones.
+    // Player clips run on into the recharge, a buzz that climbs back to
+    // pitch as the gun comes ready. Bot blasts stop at the tail of the
+    // shot so a packed room never fills with charging tones.
     if (self.ishuman)
     {
         if (self.ig_last_shot == 1) clip = "instagib/rail1.wav";

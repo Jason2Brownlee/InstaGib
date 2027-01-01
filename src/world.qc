@@ -255,7 +255,7 @@ void() worldspawn =
 	precache_sound ("misc/water1.wav");			// swimming
 	precache_sound ("misc/water2.wav");			// swimming
 
-	precache_model ("progs/player.mdl");
+	precache_model ("progs/player.mdl");	// the engine needs this listed
 	precache_model ("progs/eyes.mdl");
 	precache_model ("progs/h_player.mdl");
 	precache_model ("progs/gib1.mdl");
