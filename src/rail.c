@@ -32,11 +32,11 @@ static void face(int a, int b, int c) {
 }
 
 // TE_BEAM repeats at 30 units with a fresh random roll. Use a circular
-// profile, overlapping ends and a thin flared blue collar around a hot core.
+// profile, overlapping ends and a painted blue collar around a hot core.
 static void beam(void) {
-    enum { sides = 10, rings = 5, width = 64, height = 8 };
-    const int x[rings] = {0, 104, 118, 133, 248};
-    const int radius[rings] = {36, 36, 67, 36, 36};
+    enum { sides = 6, rings = 2, width = 64, height = 8 };
+    const int x[rings] = {0, 248};
+    const int radius[rings] = {40, 40};
     begin("progs/beam.mdl");
     fwrite("IDPO", 1, 4, out); word(6);
     real(0.125f); real(1.f/32); real(1.f/32);
@@ -97,4 +97,26 @@ static void impact(void) {
     finish();
 }
 
-int main(void) { beam(); impact(); return 0; }
+// Oriented sprite for a static surface. Cool from white-blue to char.
+static void mark(void) {
+    begin("progs/igmark.spr");
+    fwrite("IDSP",1,4,out); word(1); word(3);
+    real(17); word(24); word(24); word(3); real(0); word(0);
+    for (int f=0; f<3; ++f) {
+        word(0); word(-12); word(12); word(24); word(24);
+        for (int y=0; y<24; ++y)
+            for (int x=0; x<24; ++x) {
+                double a=atan2(y-11.5,x-11.5);
+                double r=hypot(x-11.5,y-11.5)+.68*sin(7*a)+.42*cos(13*a);
+                int c=255;
+                if (r < 8.4-f) c=2;
+                if (r < 6.5-f) c=0;
+                if (r < 5-f && r > 3.5-f) c=f==0 ? 244 : f==1 ? 211 : 217;
+                if (r < 2.8-f) c=f==0 ? 246 : f==1 ? 244 : 213;
+                byte(c);
+            }
+    }
+    finish();
+}
+
+int main(void) { beam(); impact(); mark(); return 0; }

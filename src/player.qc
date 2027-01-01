@@ -456,6 +456,19 @@ vector(float dm) VelocityForDamage =
 	return v;
 };
 
+// Quake checks for liquid transitions after toss physics. Reset the
+// previous contents before each move for loose debris only.
+void() IG_GibThink =
+{
+    if (time >= self.ltime || self.watertype <= CONTENT_WATER)
+    {
+        remove(self);
+        return;
+    }
+    self.watertype = 0;
+    self.nextthink = time + 0.001;
+};
+
 void(string gibname, float dm) ThrowGib =
 {
 	local	entity new;
@@ -476,9 +489,9 @@ void(string gibname, float dm) ThrowGib =
 	new.avelocity_x = random()*600;
 	new.avelocity_y = random()*600;
 	new.avelocity_z = random()*600;
-	new.think = SUB_Remove;
-	new.ltime = time;
-	new.nextthink = time + 4 + random()*4;
+	new.think = IG_GibThink;
+    new.ltime = time + 0.65 + random() * 0.4;
+    new.nextthink = time + 0.001;
 	new.frame = 0;
 	new.flags = 0;
 };

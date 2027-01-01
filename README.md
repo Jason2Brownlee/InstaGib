@@ -9,14 +9,11 @@
 - Hear who's on a killing streak, even around the corner.
 - First to 15 frags wins. Five minutes per round. DM1 through DM6 on repeat.
 
-## Play
+[Download InstaGib](https://github.com/Jason2Brownlee/InstaGib/releases) · [Installation and configuration](readme.txt)
 
-1. [Download the release ZIP](https://github.com/Jason2Brownlee/InstaGib/releases) and unzip it beside `id1` in your registered Quake folder.
-2. Start QuakeSpasm with `-game instagib -listen 16 -nolan`. The match starts automatically.
+<details>
+<summary>Build and release</summary>
 
-Open the console with **~**. Type `addbot`, `removebot` or `botcam`. For an easier match, enter `skill 0` and then `restart`. To keep your settings, edit [autoexec.cfg](autoexec.cfg). [Full controls](readme.txt).
-
-## Develop
 
 Copy [local.mk.example](local.mk.example) to `local.mk` to change paths, resolution or match settings. Make uses FTEQCC from your PATH or builds it locally. On macOS, install the Command Line Tools with `xcode-select --install` if needed.
 
@@ -30,6 +27,8 @@ make clean       # Remove build/ and dist/
 ```
 
 To release, set `VERSION` in [Makefile](Makefile), run `make release`, then commit and push. [Create a GitHub release](https://github.com/Jason2Brownlee/InstaGib/releases/new) tagged `v<VERSION>` and attach `dist/instagib-<VERSION>.zip`.
+
+</details>
 
 ## Credits
 

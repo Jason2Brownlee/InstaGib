@@ -1,4 +1,4 @@
-INSTAGIB 0.1.1
+INSTAGIB 0.1.2
 Quake deathmatch with bots by Jason Brownlee
 https://github.com/Jason2Brownlee/InstaGib
 

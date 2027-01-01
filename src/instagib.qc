@@ -2,6 +2,8 @@
 
 float intermission_running, intermission_exittime;
 string nextmap;
+float ig_marks, ig_quip_at, ig_last_quip;
+.vector ig_normal;
 float ig_next_bot, ig_filling, ig_intro_at;
 entity ig_host;
 float TE_BEAM = 13;
@@ -47,6 +49,11 @@ void(entity host) IG_Opening =
 
 void() IG_Init =
 {
+    ig_quip_at = time + 12 + random() * 7;
+    precache_sound("instagib/ludicrous.wav");
+    precache_sound("instagib/holycrap.wav");
+    precache_sound("instagib/dude.wav");
+    precache_model("progs/igmark.spr");
     ig_filling = TRUE;
     ig_next_bot = time + 0.65;
 
@@ -155,22 +162,47 @@ entity() IG_SpawnPoint =
     return best;
 };
 
-// The hit flash is the only short-lived server entity per rail.
+// Reuse the flash edict for a limited number of cooling wall marks.
+void() IG_Cool =
+{
+    if (self.frame >= 2)
+    {
+        ig_marks = ig_marks - 1;
+        remove(self);
+        return;
+    }
+    self.frame = self.frame + 1;
+    self.nextthink = time + 0.85;
+};
 void() IG_FlashFrame =
 {
     if (self.frame >= 4)
     {
-        remove(self);
+        if (!self.ig_normal || ig_marks >= 8)
+        {
+            remove(self);
+            return;
+        }
+        ig_marks = ig_marks + 1;
+        self.frame = 0;
+        self.angles = vectoangles(self.ig_normal);
+        self.angles_x = 0 - self.angles_x;
+        setmodel(self, "progs/igmark.spr");
+        setorigin(self, self.pos1 + self.ig_normal * 0.5);
+        self.think = IG_Cool;
+        self.nextthink = time + 0.65;
         return;
     }
     self.frame = self.frame + 1;
     self.nextthink = time + 0.045;
 };
 
-void(vector impact) IG_Flash =
+void(vector impact, vector surface, vector normal) IG_Flash =
 {
     local entity flash;
     flash = spawn();
+    flash.ig_normal = normal;
+    flash.pos1 = surface;
     flash.classname = "ig_flash";
     flash.movetype = MOVETYPE_NONE;
     flash.solid = SOLID_NOT;
@@ -183,7 +215,7 @@ void(vector impact) IG_Flash =
 
 // QuakeSpasm repeats beam.mdl every 30 units for 0.2 s. A unique ID
 // outside player slots keeps the trail fixed even as the shooter moves.
-void(vector start, vector finish, vector dir, float wall) IG_Trail =
+void(vector start, vector finish, vector dir, float wall, vector normal) IG_Trail =
 {
     local vector step, pos;
     local float i, count, length;
@@ -204,7 +236,7 @@ void(vector start, vector finish, vector dir, float wall) IG_Trail =
     // Quake chooses an eight-color range for each particle effect.
     // Alternate cool white sparks with blue, drifting apart as they die.
     count = 1 + floor(length / 38);
-    if (count > 12) count = 12;
+    if (count > 5) count = 5;
     step = (finish - start) * (1 / count);
     for (i = 1; i < count; i = i + 1)
     {
@@ -217,10 +249,10 @@ void(vector start, vector finish, vector dir, float wall) IG_Trail =
     if (!wall || pointcontents(finish + dir * 2) == CONTENT_SKY)
         return;
     pos = finish - dir * 4;
-    particle(pos, dir * -3, 208, 18);
-    particle(pos, dir * -1, 32, 10);
+    particle(pos, dir * -3, 208, 9);
+    particle(pos, dir * -1, 32, 5);
     if (length > 100)
-        IG_Flash(pos);
+        IG_Flash(pos, finish, normal);
 };
 
 void() IG_ShotSound =
@@ -230,17 +262,39 @@ void() IG_ShotSound =
     if (self.ig_last_shot == 1) clip = "instagib/rail1.wav";
     else if (self.ig_last_shot == 2) clip = "instagib/rail2.wav";
     else clip = "instagib/rail3.wav";
-    sound(self, CHAN_WEAPON, clip, 0.94, ATTN_NORM);
+    if (self.ishuman)
+        sound(self, CHAN_WEAPON, clip, 1, ATTN_NORM);
+    else
+        sound(self, CHAN_WEAPON, clip, 0.75, ATTN_NORM);
 };
 
 // Position every award on its shooter. A dedicated channel keeps it
 // independent of weapon fire and pain sounds. Only the owner sees text.
 void(string message, string clip) IG_Announce =
 {
+    if (ig_quip_at < time + 2) ig_quip_at = time + 2;
     if (self.ishuman)
         centerprint(self, message);
     sound(self, IG_CHAN_AWARD, clip, 1, 0.45);
     self.ig_award_until = time + 1.45;
+};
+
+// Quips fill gaps between awards, never the opening or the winning frag.
+void() IG_Quip =
+{
+    local string clip;
+    local float limit;
+    if (time < ig_quip_at || random() > 0.42)
+        return;
+    limit = cvar("fraglimit");
+    if (limit && self.frags >= limit)
+        return;
+    ig_last_quip = IG_Choose(3, ig_last_quip);
+    if (ig_last_quip == 1) clip = "instagib/ludicrous.wav";
+    else if (ig_last_quip == 2) clip = "instagib/holycrap.wav";
+    else clip = "instagib/dude.wav";
+    frik_sound(ig_host, IG_CHAN_INTRO, clip, 0.82, ATTN_NONE);
+    ig_quip_at = time + 18 + random() * 12;
 };
 
 void(float kills, float distance) IG_Award =
@@ -271,6 +325,8 @@ void(float kills, float distance) IG_Award =
             IG_Announce("LONG SHOT!", "instagib/carnage.wav");
         else if (self.ig_lastkill && time - self.ig_lastkill < 1.6)
             IG_Announce("MULTI KILL!", "instagib/multi.wav");
+        else if (ig_host)
+            IG_Quip();
     }
     self.ig_lastkill = time;
 };
@@ -278,7 +334,7 @@ void(float kills, float distance) IG_Award =
 void() IG_Fire =
 {
     local entity hit;
-    local vector eye, muzzle, dir, finish, cursor, endpoint;
+    local vector eye, muzzle, dir, finish, cursor, endpoint, normal;
     local float kills, distance, wall;
 
     self.attack_finished = time + 0.75;
@@ -301,6 +357,9 @@ void() IG_Fire =
         wall = trace_fraction < 1;
         hit = trace_ent;
         endpoint = trace_endpos;
+        normal = '0 0 0';
+        if (hit == world && wall && !trace_startsolid)
+            normal = trace_plane_normal;
         if (!hit.takedamage)
             break;
         if (hit.classname != "player")
@@ -317,6 +376,6 @@ void() IG_Fire =
         distance = vlen(endpoint - eye);
         cursor = endpoint;
     }
-    IG_Trail(muzzle, endpoint, dir, wall);
+    IG_Trail(muzzle, endpoint, dir, wall, normal);
     IG_Award(kills, distance);
 };
