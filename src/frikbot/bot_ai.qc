@@ -588,174 +588,63 @@ void() bot_path =
 };
 
 
-/*
--=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-
-Bot Priority Look. What a stupid name. This is where
-the bot finds things it wants to kill/grab.
-
--=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-*/
-// priority scale
-// 0 - 10 virtually ignore
-// 10 - 30 normal item range
-// 30 - 50 bot will consider this a target worth changing course for
-// 50 - 90 bot will hunt these as vital items
-
-// *!* Make sure you add code to bot_check_lost to remove the target *!*
-
-float(entity thing) priority_for_thing =
+// No pickups or monsters. Walk the player list instead of building a
+// findradius chain of every solid entity in the level. Use the same
+// route cost and local visibility rules as FrikBot's player priority.
+void(float scope) bot_find_goal =
 {
-	local float thisp;
-	thisp = 0;
-	// This is the most executed function in the bot. Careful what you do here.
-
-	if ((thing.flags & FL_ITEM) && thing.model != string_null && thing.search_time < time)
-	{
-		// ugly hack
-                if (thing._last != self)
-                        thisp = 20;
-		if (thing.classname == "item_artifact_super_damage")
-			thisp = 65;
-		else if (thing.classname == "item_artifact_invulnerability")
-			thisp = 65;
-		else if (thing.classname == "item_health")
-		{
-			if (thing.spawnflags & 2)
-				thisp = 55;
-			if (self.health < 40)
-				thisp = thisp + 50;
-		}
-		else if (thing.model == "progs/armor.mdl")
-		{
-			if (self.armorvalue < 200)
-			{		
-				if (thing.skin == 2)
-					thisp = 60;
-				else if (self.armorvalue < 100)			
-					thisp = thisp + 25;
-			}
-		}
-		else if (thing.classname == "weapon_supershotgun")
-		{
-			if (!(self.items & 2)) // IT_SUPER_SHOTGUN  
-				thisp = 25;
-		}
-		else if (thing.classname == "weapon_nailgun")
-		{
-			if (!(self.items & 4)) // IT_NAILGUN 
-				thisp = 30;
-		}
-		else if (thing.classname == "weapon_supernailgun")
-		{
-			if (!(self.items & 8)) // IT_SUPER_NAILGUN
-				thisp = 35;
-		}
-		else if (thing.classname == "weapon_grenadelauncher")
-		{
-			if (!(self.items & 16)) // IT_GRENADE_LAUNCHER
-				thisp = 45;
-		}
-		else if (thing.classname == "weapon_rocketlauncher")
-		{
-			if (!(self.items & 32)) // IT_ROCKET_LAUNCHER
-				thisp = 60;
-		}
-		else if (thing.classname == "weapon_lightning")
-		{
-			if (!(self.items & 64)) // IT_LIGHTNING
-				thisp = 50;
-		}
-	}
-	else if ((thing.flags & FL_MONSTER) && thing.health > 0)
-		thisp = 45;
-	else if (thing.classname == "player")
-	{ 
-		if (thing.health > 0)
-		{
-			if (thing == self)
-				return 0;
-			else
-			{
-				if (thing.items & IT_INVISIBILITY) //FIXME
-					thisp = 2;
-				else if (coop)
-				{
-					thisp = 200;
-					if (thing.target1.classname == "player")
-						if (!thing.target1.ishuman)
-							return 0;
-				}
-				else if (teamplay && thing.team == self.team)
-				{
-					thisp = 100;
-					if (thing.target1.classname == "player")
-						return 0;
-				}
-				else thisp = 30;
-			}
-		}
-	}
-	else if (thing.classname == "waypoint")
-	{
-		if (thing.b_aiflags & AI_SNIPER)
-			thisp = 30;
-		else if (thing.b_aiflags & AI_AMBUSH)
-			thisp = 30;
-	}
-	if (pointcontents(thing.origin) < -3)
-		return 0;
-	if (thisp)
-	{
-		if (thing.current_way)
-		{
-			// check to see if it's unreachable
-			if (thing.current_way.items == -1)
-				return 0;
-			else
-				thisp = thisp + (13000 - thing.current_way.items) * 0.05; 
-		}
-	} 		
-	return thisp;
-};
-
-void(float scope) bot_look_for_crap =
-{
-	local entity foe, best;
-	local float thatp, bestp, dist;
-
-	if (scope == 1)
-		foe = findradius(self.origin, 13000);
-	else
-		foe = findradius(self.origin, 500);
-
-	bestp = 1;
-	while(foe)
-	{
-		thatp = priority_for_thing(foe);
-		if (thatp)
-			if (!scope)
-				if (!sisible(foe))
-					thatp = 0;
-		if (thatp > bestp)
-		{
-			bestp = thatp;
-			best = foe;
-			dist = vlen(self.origin - foe.origin);
-		}
-		foe = foe.chain;
-	}
-	if (best == world)
-		return;
-	if (!target_onstack(best))
-	{	
-		target_add(best);
-		if (scope)
-		{
-			bot_get_path(best, FALSE);
-			self.b_aiflags = self.b_aiflags | AI_WAIT;
-		}
-	}
+    local entity foe, best;
+    local float score, bestscore;
+    best = world;
+    bestscore = 1;
+    foe = player_head;
+    while (foe)
+    {
+        if (foe != self && foe.classname == "player" && foe.health > 0
+            && (scope || vlen(foe.origin - self.origin) <= 500)
+            && pointcontents(foe.origin) >= -3)
+        {
+            score = 30;
+            if (teamplay && foe.team == self.team)
+            {
+                if (foe.target1.classname == "player")
+                    score = 0;
+                else
+                    score = 100;
+            }
+            if (score && foe.current_way)
+            {
+                if (foe.current_way.items == -1)
+                    score = 0;
+                else
+                    score = score + (13000 - foe.current_way.items) * 0.05;
+            }
+            // Classic QuakeC evaluates both sides of a logical OR.
+            // Trace visibility only for better local candidates.
+            if (!scope && score > bestscore)
+                if (!sisible(foe))
+                    score = 0;
+            if (score > bestscore)
+            {
+                bestscore = score;
+                best = foe;
+            }
+        }
+        foe = foe._next;
+    }
+    if (!best || target_onstack(best))
+    {
+        // Nothing live to chase. Let the other bots plan their routes.
+        if (scope)
+            route_table = world;
+        return;
+    }
+    target_add(best);
+    if (scope)
+    {
+        bot_get_path(best, FALSE);
+        self.b_aiflags = self.b_aiflags | AI_WAIT;
+    }
 };
 
 
@@ -847,23 +736,11 @@ float stagger_think;
 
 void() BotAI =
 {
-	// am I dead? Fire randomly until I respawn
-	// health < 1 is used because fractional healths show up as 0 on normal player
-	// status bars, and the mod probably already compensated for that
+    // PlayerDie already cleared the route. Respawns are automatic.
+    if (self.health < 1)
+        return;
 
-	if (self.health < 1)
-	{ 
-		self.button0 = floor(random() * 2);
-		self.button2 = 0;
-		self.keys = 0;
-		self.b_aiflags = 0;
-		ClearMyRoute();
-		self.target1 = self.target2 = self.target3 = self.target4 = self.enemy = world;
-		self.last_way = world;
-		return;
-	}
-		
-	// stagger the bot's AI out so they all don't think at the same time, causing game
+    // stagger the bot's AI out so they all don't think at the same time, causing game
 	// 'spikes'
 	if (self.b_skill < 2)
 	{
@@ -896,7 +773,7 @@ void() BotAI =
 		if (busy_waypoints <= 0)
 		{
 			if (waypoint_mode < WM_EDITOR)
-				bot_look_for_crap(TRUE);
+				bot_find_goal(TRUE);
 		}
 		self.b_aiflags = 0;
 		self.keys = 0;
@@ -920,7 +797,7 @@ void() BotAI =
                 	}
                         else if(!begin_route())
                         {	
-                                bot_look_for_crap(FALSE);
+                                bot_find_goal(FALSE);
                                 self.keys = 0;
                         }
 			
@@ -941,10 +818,7 @@ void() BotAI =
 	// FIXME
 	if (self.enemy)
 		bot_fight_style();
-	else if (random() < 0.2)
-		if (random() < 0.2)
-			bot_weapon_switch(-1);
-	bot_dodge_stuff();
+	bot_find_enemy();
 
 	// checks to see if bot needs to start going up for air
 	if (self.waterlevel > 2)

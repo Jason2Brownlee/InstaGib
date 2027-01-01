@@ -547,6 +547,19 @@ void() GibPlayer =
 
 void() PlayerDie =
 {
+    // Clear a dead bot's waypoint bits once, not every physics frame.
+    if (!self.ishuman && self.b_clientno >= 0)
+    {
+        ClearMyRoute();
+        self.button0 = self.button2 = self.keys = self.b_aiflags = 0;
+        self.target1 = self.target2 = self.target3 = self.target4 = world;
+        self.enemy = self.last_way = world;
+        if (route_table == self)
+        {
+            route_table = world;
+            direct_route = FALSE;
+        }
+    }
 	
 	self.items = self.items - (self.items & IT_INVISIBILITY);
 	self.invisible_finished = 0;	// don't die as eyes

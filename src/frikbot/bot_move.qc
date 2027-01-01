@@ -194,6 +194,9 @@ void() frik_obstacles =
 	local vector start, stop, ang;
 	local float test, conts, dist, hgt;
 
+	if (self.health <= 0 || (!self.velocity_x && !self.velocity_y))
+		return;
+
 	if (!(self.flags & FL_ONGROUND))
 		return;
 	if (self.b_aiflags & AI_BLIND)

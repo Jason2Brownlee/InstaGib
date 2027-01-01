@@ -760,7 +760,7 @@ void() W_SetCurrentAmmo =
     self.weapon = IT_ROCKET_LAUNCHER;
     self.weaponmodel = "progs/v_rock2.mdl";
     self.weaponframe = 0;
-    self.ammo_rockets = self.currentammo = 99;
+    self.ammo_rockets = self.currentammo = 100;
     player_run();
 };
 
@@ -773,12 +773,33 @@ void() player_rocket1;
 
 void() W_WeaponFrame =
 {
-    // BotPostFrame handles bot commands. No weapon cycling or ammo checks.
+    local float remaining;
     self.impulse = 0;
     if (self.button0 && time >= self.attack_finished && !gameover)
     {
         player_rocket1();
         IG_Fire();
+    }
+
+    // The HUD and the first-person model follow the actual cooldown.
+    // Keep the third-person attack animation independent in player.qc.
+    remaining = self.attack_finished - time;
+    if (remaining <= 0)
+    {
+        self.weaponframe = 0;
+        self.currentammo = 100;
+    }
+    else
+    {
+        self.currentammo = floor(100 * (1 - remaining / IG_CYCLE));
+        if (self.currentammo < 0) self.currentammo = 0;
+        // A short flash, a recoil hold, then a slower return to ready.
+        if (self.currentammo < 9) self.weaponframe = 1;
+        else if (self.currentammo < 19) self.weaponframe = 2;
+        else if (self.currentammo < 43) self.weaponframe = 3;
+        else if (self.currentammo < 64) self.weaponframe = 4;
+        else if (self.currentammo < 83) self.weaponframe = 5;
+        else self.weaponframe = 6;
     }
 };
 

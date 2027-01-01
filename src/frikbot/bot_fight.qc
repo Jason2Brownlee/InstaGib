@@ -42,7 +42,7 @@ this notice in its entirety.
 
 */
 
-.entity avoid;
+
 
 float(entity e) bot_size_player =
 {
@@ -74,132 +74,43 @@ float(entity e) bot_size_player =
 	return sz;
 };
 
-void() bot_dodge_stuff =
+// The rail is instant. Only players are threats, so skip the three
+// full entity scans for grenades, rockets and nails on each AI tick.
+void() bot_find_enemy =
 {
-	local entity foe;
-	local float avdist, foesz, flen, tsz;
-	local vector v;
+    local entity foe;
+    local float best, score;
+    if (waypoint_mode > WM_LOADED)
+        return;
 
-	if (waypoint_mode > WM_LOADED)
-		return;
+    best = 9999999;
+    if (self.enemy)
+        best = bot_size_player(self.enemy) + vlen(self.origin - realorigin(self.enemy)) * 0.5;
 
-	self.avoid = world;
-
-
-	if (self.enemy)
-	{
-		v = self.origin - realorigin(self.enemy);
-
-		foesz = bot_size_player(self.enemy);
-		foesz = foesz + vlen(v) * 0.5;
-	}
-	else 
-		foesz = 9999999;
-	avdist = 256;
-
-	foe = find(world, classname, "grenade");
-	while(foe)
-	{
-		flen = vlen(foe.origin - self.origin);
-		if (flen < avdist)
-		{
-			avdist = flen;
-			self.avoid = foe;
-		}
-		foe = find(foe, classname, "grenade");
-	}
-	if (!self.avoid)
-	{
-		foe = find(world, classname, "missile");
-		while(foe)
-		{
-			if (foe.owner != self)
-			{
-				flen = vlen(foe.origin - self.origin);
-				if (flen < avdist)
-				{
-					avdist = flen;
-					self.avoid = foe;
-				}
-			}
-			foe = find(foe, classname, "missile");
-		}
-		if (!self.avoid)
-		{
-			foe = find(world, classname, "spike");
-			while(foe)
-			{
-				if (foe.owner != self)
-				{
-					flen = vlen(foe.origin - self.origin);
-					if (flen < avdist)
-					{
-						avdist = flen;
-						self.avoid = foe;
-					}
-				}
-				foe = find(foe, classname, "spike");
-			}
-		}
-	}
-	if (coop)
-	{
-		if (!self.enemy)
-		{
-			foe = findradius(self.origin, 9999);
-			while(foe)
-			{
-				if(foe.flags & FL_MONSTER)
-				{
-					if(foe.health > 0)
-					{
-						tsz = bot_size_player(foe) + vlen(foe.origin - self.origin) * 0.5;
-						if (tsz < foesz)
-						{
-							if (fisible(foe))
-							{
-								self.enemy = foe;
-								foesz = tsz;
-							}
-						}
-					}
-				}
-				foe = foe.chain;
-			}
-		}		
-	}
-	else
-	{
-		foe = player_head;
-		while(foe)
-		{
-			if(foe != self)
-			{
-				if (foe.modelindex != 0)
-				{
-					if (foe.health > 0)
-					{
-						if (!(teamplay && self.team == foe.team))
-						{
-							tsz = bot_size_player(foe) + vlen(foe.origin - self.origin) * 0.5;
-							if (tsz < foesz)
-							{
-								if (fov(foe) || foe.b_sound > time || self.b_skill == 3)
-								{
-									if (fisible(foe))
-									{
-										self.enemy = foe;
-										foesz = tsz;
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			foe = foe._next;
-		}
-	}
+    foe = player_head;
+    while (foe)
+    {
+        if (foe != self && foe != self.enemy && foe.modelindex && foe.health > 0
+            && !(teamplay && self.team == foe.team))
+        {
+            score = bot_size_player(foe) + vlen(foe.origin - self.origin) * 0.5;
+            if (score < best)
+            {
+                if (foe.b_sound <= time && self.b_skill != 3)
+                    if (!fov(foe))
+                        score = best;
+            }
+            if (score < best)
+            {
+                if (fisible(foe))
+                {
+                    self.enemy = foe;
+                    best = score;
+                }
+            }
+        }
+        foe = foe._next;
+    }
 };
 
 
@@ -265,7 +176,7 @@ attacking an enemy.
 
 void() bot_fight_style =
 {
-	local vector v, v1, v2, org;
+	local vector v, org;
 	local float foedist, mysz, foesz;
 
 
@@ -294,18 +205,16 @@ void() bot_fight_style =
 	v = weapon_range(self.weapon);
 	if (foedist > v_y && foedist < v_z)
 	{
-		traceline(self.origin + self.view_ofs, self.origin + self.view_ofs + v_forward * v_z, FALSE, self);
-		if (vlen(trace_endpos - (self.origin + self.view_ofs)) >= v_y)
-		{
-			// try to avoid shooting teammates
-			if (trace_ent.classname == "player")
-				if ((trace_ent.team == self.team && teamplay) || (coop))
-					return;
-			bot_shoot();
-		}
-	}
-	else
-		bot_weapon_switch(foedist);
+        // The rail has no splash radius. Only team games need a
+        // second trace to check for a teammate in the firing line.
+        if (teamplay || coop)
+        {
+            traceline(self.origin + self.view_ofs, self.origin + self.view_ofs + v_forward * v_z, FALSE, self);
+            if (trace_ent.classname == "player" && (coop || trace_ent.team == self.team))
+                return;
+        }
+        bot_shoot();
+    }
 
 	if (!(self.b_aiflags & (AI_PRECISION | AI_BLIND | AI_OBSTRUCTED)))
 	{
@@ -327,22 +236,6 @@ void() bot_fight_style =
 		}
 		else if (mysz < 140)
 			return;
-		else if (self.avoid)
-		{
-			if (self.avoid.velocity)
-				v = self.avoid.velocity;
-			else
-				v = normalize(self.avoid.origin - self.origin);
-			v1_x = v_y * -1;
-			v1_y = v_x;
-			v2_x = v_y;
-			v2_y = v_x * -1;
-			foedist = vlen(self.avoid.origin - (self.origin + v1));
-			if (foedist < vlen(self.avoid.origin - (self.origin + v2)))
-				frik_walkmove(v2);
-			else
-				frik_walkmove(v1);
-		}
 		else if (!(self.enemy.flags & FL_MONSTER))
 		{
 			if (foedist + 32 <  v_x)

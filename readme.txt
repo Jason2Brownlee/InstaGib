@@ -1,4 +1,4 @@
-INSTAGIB 0.1.2
+INSTAGIB 0.1.3
 Quake deathmatch with bots by Jason Brownlee
 https://github.com/Jason2Brownlee/InstaGib
 
@@ -17,6 +17,7 @@ Start QuakeSpasm with these arguments:
     -game instagib -listen 16 -nolan
 
 DM1 starts automatically. Hold fire for a shot every 0.75 seconds.
+The ammo counter shows charge. At 100 you're ready to fire again.
 You respawn automatically. First to 15 frags wins, or highest score
 after five minutes. The scoreboard stays up for five seconds, then
 the next map starts. After DM6 it's back to DM1.

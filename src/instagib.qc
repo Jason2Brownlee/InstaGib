@@ -2,8 +2,10 @@
 
 float intermission_running, intermission_exittime;
 string nextmap;
-float ig_marks, ig_quip_at, ig_last_quip;
+float IG_CYCLE = 0.75;
+float ig_bot_marks, ig_quip_at, ig_last_quip;
 .vector ig_normal;
+.float ig_bot_mark;
 float ig_next_bot, ig_filling, ig_intro_at;
 entity ig_host;
 float TE_BEAM = 13;
@@ -62,6 +64,9 @@ void() IG_Init =
     precache_sound("instagib/rail1.wav");
     precache_sound("instagib/rail2.wav");
     precache_sound("instagib/rail3.wav");
+    precache_sound("instagib/blast1.wav");
+    precache_sound("instagib/blast2.wav");
+    precache_sound("instagib/blast3.wav");
     precache_sound("instagib/getgibs.wav");
     precache_sound("instagib/rain.wav");
     precache_sound("instagib/hardway.wav");
@@ -162,50 +167,69 @@ entity() IG_SpawnPoint =
     return best;
 };
 
-// Reuse the flash edict for a limited number of cooling wall marks.
+// Use one edict for the flash and the scorch. Only bot marks share
+// a budget. Each player's firing interval already limits their marks.
 void() IG_Cool =
 {
     if (self.frame >= 2)
     {
-        ig_marks = ig_marks - 1;
+        if (self.ig_bot_mark)
+            ig_bot_marks = ig_bot_marks - 1;
         remove(self);
         return;
     }
     self.frame = self.frame + 1;
-    self.nextthink = time + 0.85;
+    self.nextthink = time + 1.1;
 };
+
+void(entity mark) IG_Mark =
+{
+    if (mark.ig_normal == '0 0 0' || (mark.ig_bot_mark && ig_bot_marks >= 4))
+    {
+        remove(mark);
+        return;
+    }
+    if (mark.ig_bot_mark)
+        ig_bot_marks = ig_bot_marks + 1;
+    // SPR_ORIENTED uses the camera's winding. Its forward axis must
+    // point INTO the wall, while the origin sits just OUTSIDE it.
+    mark.angles = vectoangles(mark.ig_normal * -1);
+    mark.angles_x = 0 - mark.angles_x;
+    mark.frame = 0;
+    setmodel(mark, "progs/igmark.spr");
+    setsize(mark, '0 0 0', '0 0 0');
+    setorigin(mark, mark.pos1 + mark.ig_normal * 0.875);
+    mark.think = IG_Cool;
+    mark.nextthink = time + 1.3;
+};
+
 void() IG_FlashFrame =
 {
     if (self.frame >= 4)
     {
-        if (!self.ig_normal || ig_marks >= 8)
-        {
-            remove(self);
-            return;
-        }
-        ig_marks = ig_marks + 1;
-        self.frame = 0;
-        self.angles = vectoangles(self.ig_normal);
-        self.angles_x = 0 - self.angles_x;
-        setmodel(self, "progs/igmark.spr");
-        setorigin(self, self.pos1 + self.ig_normal * 0.5);
-        self.think = IG_Cool;
-        self.nextthink = time + 0.65;
+        IG_Mark(self);
         return;
     }
     self.frame = self.frame + 1;
     self.nextthink = time + 0.045;
 };
 
-void(vector impact, vector surface, vector normal) IG_Flash =
+void(vector impact, vector surface, vector normal, float closeup) IG_Flash =
 {
     local entity flash;
     flash = spawn();
     flash.ig_normal = normal;
+    flash.ig_bot_mark = !self.ishuman;
     flash.pos1 = surface;
     flash.classname = "ig_flash";
     flash.movetype = MOVETYPE_NONE;
     flash.solid = SOLID_NOT;
+    // At point-blank range the full flash would cover the screen.
+    if (closeup)
+    {
+        IG_Mark(flash);
+        return;
+    }
     setmodel(flash, "progs/igflash.spr");
     setsize(flash, '0 0 0', '0 0 0');
     setorigin(flash, impact);
@@ -221,7 +245,11 @@ void(vector start, vector finish, vector dir, float wall, vector normal) IG_Trai
     local float i, count, length;
     length = vlen(finish - start);
     if (length < 14)
+    {
+        if (wall && normal != '0 0 0' && pointcontents(finish + dir * 2) != CONTENT_SKY)
+            IG_Flash(finish, finish, normal, TRUE);
         return;
+    }
 
     WriteByte(MSG_BROADCAST, SVC_TEMPENTITY);
     WriteByte(MSG_BROADCAST, TE_BEAM);
@@ -251,21 +279,30 @@ void(vector start, vector finish, vector dir, float wall, vector normal) IG_Trai
     pos = finish - dir * 4;
     particle(pos, dir * -3, 208, 9);
     particle(pos, dir * -1, 32, 5);
-    if (length > 100)
-        IG_Flash(pos, finish, normal);
+    if (length > 100 || normal != '0 0 0')
+        IG_Flash(pos, finish, normal, length <= 100);
 };
 
 void() IG_ShotSound =
 {
     local string clip;
     self.ig_last_shot = IG_Choose(3, self.ig_last_shot);
-    if (self.ig_last_shot == 1) clip = "instagib/rail1.wav";
-    else if (self.ig_last_shot == 2) clip = "instagib/rail2.wav";
-    else clip = "instagib/rail3.wav";
+    // Player clips include the recharge. Bot blasts stop at the tail
+    // of the impact so a packed room never fills with charging tones.
     if (self.ishuman)
+    {
+        if (self.ig_last_shot == 1) clip = "instagib/rail1.wav";
+        else if (self.ig_last_shot == 2) clip = "instagib/rail2.wav";
+        else clip = "instagib/rail3.wav";
         sound(self, CHAN_WEAPON, clip, 1, ATTN_NORM);
+    }
     else
-        sound(self, CHAN_WEAPON, clip, 0.75, ATTN_NORM);
+    {
+        if (self.ig_last_shot == 1) clip = "instagib/blast1.wav";
+        else if (self.ig_last_shot == 2) clip = "instagib/blast2.wav";
+        else clip = "instagib/blast3.wav";
+        sound(self, CHAN_WEAPON, clip, 0.68, ATTN_NORM);
+    }
 };
 
 // Position every award on its shooter. A dedicated channel keeps it
@@ -337,9 +374,9 @@ void() IG_Fire =
     local vector eye, muzzle, dir, finish, cursor, endpoint, normal;
     local float kills, distance, wall;
 
-    self.attack_finished = time + 0.75;
+    self.attack_finished = time + IG_CYCLE;
     IG_ShotSound();
-    self.punchangle_x = -3;
+    self.punchangle_x = -5;
     eye = self.origin + self.view_ofs;
     makevectors(self.v_angle);
     dir = v_forward;
@@ -358,7 +395,7 @@ void() IG_Fire =
         hit = trace_ent;
         endpoint = trace_endpos;
         normal = '0 0 0';
-        if (hit == world && wall && !trace_startsolid)
+        if (wall && !trace_startsolid && (hit == world || hit.classname == "func_wall"))
             normal = trace_plane_normal;
         if (!hit.takedamage)
             break;
